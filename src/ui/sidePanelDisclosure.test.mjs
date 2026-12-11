@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createPinia } from 'pinia';
 import { PanelChrome } from './panelChrome.js';
+import { usePanelChromeStore } from './stores/panelChrome.js';
 import { presentPanelLocally } from '../testSupport/panelState.mjs';
 import { readPanelState } from './rail/panelState.js';
 
@@ -26,32 +28,29 @@ function fixture(theme = 'tactical') {
   left.children = [layers, scenes];
   for (const panel of left.children) panel.parentElement = left;
   const rail = node('rail');
-  const display = node('pp-toggles'), context = node('global-context-panel'), cctv = node('cctv-panel'), radio = node('radio-panel');
-  const missions = node('space-missions-panel');
-  // God's Eye View Canada: Radio is the rail's last member, not a section of
-  // Context (owner ruling).
-  rail.children = [display, context, missions, cctv, radio];
+  const display = node('pp-toggles'), context = node('global-context-panel'), cctv = node('cctv-panel');
+  rail.children = [display, context, cctv];
   for (const panel of rail.children) panel.parentElement = rail;
+  const chrome = usePanelChromeStore(createPinia());
   const saved = [], claimed = [];
   const owner = {
+    _chromeStore: chrome,
+    _chromeToken: chrome.connect({}),
     _leftPanelStack: left,
     _rightPanelStack: rail,
     _panelLayout: {},
     _lifetime: { frame() {} },
     _presentPanel: presentPanelLocally, _shownPanel: readPanelState, _scheduleRightPanelLayout() {},
-    _scheduleLeftPanelLayout() {}, _layoutRightPanels() {}, _syncCctvPanelViewport() {},
+    _scheduleLeftPanelLayout() {}, _layoutRightPanels() {},
     _savePanelCollapsedState: (...args) => saved.push(args),
     shareLinkManager: { claimRestoreLane: (...args) => claimed.push(args), onPanelStateChange() {} },
   };
   owner.setPanelCollapsed = PanelChrome.prototype.setPanelCollapsed.bind(owner);
-  return { layers, scenes, display, context, missions, cctv, radio, owner, saved, claimed,
+  return { layers, scenes, display, context, cctv, owner, saved, claimed,
     doc: { documentElement: { dataset: { uiTheme: theme } }, getElementById: (id) => nodes.get(id) },
   };
 }
 
-// God's Eye View Canada: every box opens on its own, on both sides and in
-// every theme (owner rulings 2026-09-27 and 2026-10-06); upstream's one panel
-// per side is not applied, so opening a panel never closes a peer.
 test('explicit opening leaves side peers open and claims only its own restoration lane in every theme (fork)', () => {
   for (const theme of ['tactical', 'minimal']) {
     const f = fixture(theme), prior = globalThis.document;
@@ -85,36 +84,22 @@ test('explicit opening leaves side peers open and claims only its own restoratio
 // Upstream's one-panel side accordion closes Context and Space Missions for
 // each other; the fork leaves every box open (owner rulings 2026-09-27 and
 // 2026-10-06), so the two open side by side, and Radio beside them.
-test('the Context and Space Missions panels open side by side on desktop (fork)', () => {
-  const f = fixture('tactical'), prior = globalThis.document;
-  globalThis.document = f.doc;
-  try {
-    f.owner.setPanelCollapsed('global-context-panel', false, { explicit: true });
-    f.owner.setPanelCollapsed('space-missions-panel', false, { explicit: true });
-    assert.equal(f.missions.classList.contains('collapsed'), false);
-    assert.equal(f.context.classList.contains('collapsed'), false, 'opening Space Missions leaves Context open');
-    f.owner.setPanelCollapsed('radio-panel', false, { explicit: true });
-    assert.equal(f.context.classList.contains('collapsed'), false);
-    assert.equal(f.missions.classList.contains('collapsed'), false);
-  } finally { globalThis.document = prior; }
-});
-
-test('opening Radio, again or not, leaves Context and Display as they are (fork)', () => {
+// Upstream's one-panel side accordion closes Context and Display for each
+// other; the fork leaves every box open (owner rulings 2026-09-27 and
+// 2026-10-06), so the two open side by side.
+test('opening Context on desktop leaves Display open, and opening Display leaves Context open (fork)', () => {
   const f = fixture('tactical'), prior = globalThis.document;
   globalThis.document = f.doc;
   try {
     f.owner.setPanelCollapsed('pp-toggles', false, { explicit: true });
-    f.owner.setPanelCollapsed('radio-panel', false, { explicit: true });
-    assert.equal(f.radio.classList.contains('collapsed'), false);
+    f.owner.setPanelCollapsed('global-context-panel', false, { explicit: true });
+    assert.equal(f.context.classList.contains('collapsed'), false);
     assert.equal(f.display.classList.contains('collapsed'), false);
-    assert.equal(f.context.classList.contains('collapsed'), true);
-    f.owner.setPanelCollapsed('radio-panel', false, { explicit: true });
-    assert.equal(f.radio.classList.contains('collapsed'), false);
+    f.owner.setPanelCollapsed('pp-toggles', false, { explicit: true });
     assert.equal(f.display.classList.contains('collapsed'), false);
-    assert.equal(f.context.classList.contains('collapsed'), true);
+    assert.equal(f.context.classList.contains('collapsed'), false);
   } finally { globalThis.document = prior; }
 });
-
 test('restored preferences keep every saved panel open for the layout to normalize', () => {
   for (const theme of ['tactical', 'minimal']) {
     const f = fixture(theme), prior = globalThis.document;
@@ -136,17 +121,15 @@ test('a feature revealing a side panel makes it the side owner and leaves its pe
   try {
     f.owner.setPanelCollapsed('pp-toggles', false, { explicit: true });
     f.claimed.length = 0;
-    // Street Level's viewer or a selected radio station opens its panel
-    // without an explicit user disclosure.
-    f.owner.setPanelCollapsed('radio-panel', false);
-    assert.equal(f.radio.classList.contains('collapsed'), false);
+    // A pick on the globe opens Context without an explicit user disclosure.
+    f.owner.setPanelCollapsed('global-context-panel', false);
+    assert.equal(f.context.classList.contains('collapsed'), false);
     assert.equal(f.display.classList.contains('collapsed'), false);
-    assert.equal(f.owner._panelLayout._rightStackPreferredPanelId, 'radio-panel');
+    assert.equal(f.owner._panelLayout._rightStackPreferredPanelId, 'global-context-panel');
     // Only a user's choice claims restoration lanes.
     assert.deepEqual(f.claimed, []);
   } finally { globalThis.document = prior; }
 });
-
 test('PanelChrome reads a panel’s state from its store, not classes written outside it', async () => {
   const { createPinia } = await import('pinia');
   const { usePanelChromeStore } = await import('./stores/panelChrome.js');

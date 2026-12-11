@@ -2,21 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as sprites from './spriteOrder.js';
-import { SPRITE_LAYER_ORDER, spriteDrawOrder } from './spriteOrder.js';
+import {
+  CARTOGRAPHIC_BORDER_DRAW_ORDER,
+  CARTOGRAPHIC_LABEL_DRAW_ORDER,
+  SPRITE_LAYER_ORDER,
+  TRAIL_DRAW_ORDER,
+  spriteDrawOrder,
+} from './spriteOrder.js';
 import { createAircraftIcons } from './aircraftIconLayer.js';
 import { createRendering as createBikeshareRendering } from '../layers/bikeshare/rendering.js';
 import { createRendering as createCctvRendering } from '../layers/cctv/rendering.js';
 import { createRendering as createFirmsRendering } from '../layers/firms/rendering.js';
 import { bindFakeDraw } from '../testSupport/fakeDrawPort.mjs';
 
-// Upstream's order (shipwrecks at the bottom, transit between bike share and
-// directions, rail after transit, Wildlife Sightings badges just above FIRMS)
-// with the fork's traffic above CCTV.
+// Upstream's order (shipwrecks at the bottom, wildlife density under the
+// cameras, the facility badges and earthquakes under FIRMS, fire perimeters
+// above it, transit between bike share and directions, rail after transit,
+// Wildlife Sightings badges just above the fires) with the fork's traffic just
+// above CCTV, where upstream puts traffic at the very bottom.
 const ORDER = [
   'shipwrecks',
+  'wildlife-density',
   'cctv',
   'traffic',
+  'local-dams',
+  'local-datacenters',
+  'military-installations',
+  'earthquakes',
   'firms',
+  'fire-perimeters',
   'wildlife-sightings',
   'bikeshare',
   'transit',
@@ -37,7 +51,7 @@ test('traffic sits above CCTV so vehicles draw through camera sprites', () => {
   const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
   assert.ok(
     read('../layers/traffic/lifecycle.js').includes(
-      "drawOrder: sprites?.spriteDrawOrder?.('traffic')",
+      "drawOrder: spriteDrawOrder('traffic')",
     ),
     'the traffic dots ask for their place',
   );
@@ -68,6 +82,14 @@ test('each sprite layer draws at its place in the order, flights on top', () => 
   assert.equal(spriteDrawOrder('flights'), -1);
   assert.equal(spriteDrawOrder('street-level:marker'), 0);
   assert.equal(spriteDrawOrder(undefined), 0);
+  // Trails sit strictly below every sprite layer so sprites render on top.
+  assert.ok(
+    TRAIL_DRAW_ORDER < Math.min(...SPRITE_LAYER_ORDER.map(spriteDrawOrder)),
+  );
+  assert.equal(TRAIL_DRAW_ORDER, -(SPRITE_LAYER_ORDER.length + 1));
+  // Cartographic borders and labels sit strictly below trails and all sprites.
+  assert.ok(CARTOGRAPHIC_BORDER_DRAW_ORDER < CARTOGRAPHIC_LABEL_DRAW_ORDER);
+  assert.ok(CARTOGRAPHIC_LABEL_DRAW_ORDER < TRAIL_DRAW_ORDER);
 });
 
 /** A viewer double with a fake draw port, unbound after the test. */
@@ -86,7 +108,7 @@ test('flights and military make their icon sets at their draw orders', (t) => {
       services: { focus: { focusPassIsNeeded: () => false }, sprites },
       parts: {},
       layerId,
-      renderDelaySec: 0,
+      displayDelay: { currentMs: 0, step: () => 0 },
       courseMaxDps: 1,
       cockpitContactSizePx: 4,
     });

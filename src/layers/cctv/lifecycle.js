@@ -1,11 +1,15 @@
 import { distance, dot } from '../../geo/vector.js';
+import { greatCircleKm } from '../../geoDistance.js';
 import {
   canvasOf,
   findCamera,
   findFrame,
   findGlobe,
 } from '../../render/rendererOf.js';
-import { CCTV_OVERLAY_SOURCE_ID } from '../../data/cctvCards.js';
+import {
+  CCTV_AMBIENT_CARD_FADE_END_M,
+  CCTV_OVERLAY_SOURCE_ID,
+} from '../../data/cctvCards.js';
 import { GIZMO_ID_PREFIX } from '../../data/cctvGizmo.js';
 import { ownsCctvPick } from './pickIds.js';
 import { inputFor } from '../../input/dispatcher.js';
@@ -13,6 +17,7 @@ import { bindCctvCardResize } from '../../data/cctvCardResize.js';
 import { bearingBetween, bindCctvCardAlign } from '../../data/cctvCardAlign.js';
 import { bindPrivateCameraMove } from '../../data/cctvPrivateMove.js';
 import { haversineKmBetween, waitBounded } from './area.js';
+import { ATLAS_TIER_CHANGED_THRESHOLD } from '../../data/atlasMarkers.js';
 import {
   AREA_ARRIVE_MATCH_KM,
   AREA_ARRIVE_WAIT_MS,
@@ -29,6 +34,7 @@ export function createLifecycle({
   services,
   parts,
   source,
+  presentation = null,
 }) {
   const { activateCctvCameraFromWorldClick } = services.activation;
   const {
@@ -61,7 +67,7 @@ export function createLifecycle({
 
   /**
    * The settled-view pass: thin the icons, queue the newly visible geometry,
-   * reselect cards, and tell subscribers (the camera picker) when the shown
+   * reselect cards, and tell subscribers when the shown
    * set changed since they were last told, including by motion passes.
    */
   function settleView() {
@@ -69,6 +75,7 @@ export function createLifecycle({
     noteViewPose();
     parts.geometryQueue.enqueueViewGeometry();
     parts.cards.refreshAmbientCards();
+    parts.projection?.startProjectionLoop?.();
     if (changed || layerState._viewUnpublished) {
       layerState._viewUnpublished = false;
       parts.presentation.notifyListeners();
@@ -110,8 +117,38 @@ export function createLifecycle({
     if (parts.rendering.refreshHorizonCulling())
       layerState._viewUnpublished = true;
     noteViewPose();
+    if (layerState._cardIds.size > 0) {
+      const height = findCamera(layerState._viewer)?.pose()?.height;
+      if (Number.isFinite(height) && height > CCTV_AMBIENT_CARD_FADE_END_M) {
+        parts.cards.refreshAmbientCards();
+      }
+    }
     parts.geometryQueue.enqueueViewGeometry();
     layerState._viewMotionPass = { at: now, ms: performance.now() - now };
+  }
+
+  /**
+   * The Atlas stems follow the view: each frame, and on the camera's
+   * `changed` event, ease them one step toward the view's stem and run the
+   * view pass now when they reached their next baked length or the street
+   * tier changed, instead of at the next motion tick or settle. Between
+   * those it reads the pose and returns. While the stems are still easing it
+   * asks for the next frame; once they have arrived it asks for nothing.
+   */
+  function atlasTierTick() {
+    if (!layerState._enabled) return;
+    const pose = findCamera(layerState._viewer)?.pose();
+    if (!pose) return;
+    if (parts.rendering.atlasTierChanged(pose)) {
+      if (parts.rendering.refreshHorizonCulling())
+        layerState._viewUnpublished = true;
+      noteViewPose();
+      parts.geometryQueue.enqueueViewGeometry();
+    }
+    if (parts.rendering.atlasSelectionAnimating?.())
+      services.render.governorRequestRender?.('atlas-select');
+    else if (parts.rendering.atlasStemsAnimating())
+      services.render.governorRequestRender?.('cctv-stems');
   }
 
   function startViewMotionTimer() {
@@ -165,8 +202,12 @@ export function createLifecycle({
     ) {
       layerState._horizonCullListener?.();
       layerState._moveStartListener?.();
+      layerState._atlasTierListener?.();
+      layerState._atlasFrameListener?.();
       layerState._horizonCullListener = null;
       layerState._moveStartListener = null;
+      layerState._atlasTierListener = null;
+      layerState._atlasFrameListener = null;
       layerState._cameraMoving = false;
     }
     layerState._viewListenerCamera = viewCamera;
@@ -183,12 +224,25 @@ export function createLifecycle({
         parts.area?.maybeSeedArea?.();
       });
     }
+    if (presentation?.atlas && !layerState._atlasTierListener && viewCamera) {
+      layerState._atlasTierListener = viewCamera.on('changed', atlasTierTick, {
+        threshold: ATLAS_TIER_CHANGED_THRESHOLD,
+      });
+      layerState._atlasFrameListener =
+        findFrame(layerState._viewer)?.on('preRender', atlasTierTick) ?? null;
+    }
     if (!layerState._moveStartListener && viewCamera) {
       // Item B: hover picking pauses while the camera is in motion. A long
       // move (cockpit flight, a drag) never settles, so the view pass also
       // reruns on an interval until it does.
       layerState._moveStartListener = viewCamera.on('moveStart', () => {
         layerState._cameraMoving = true;
+        // Release any hover-pinned camera card as soon as the camera moves so
+        // it never rides across the map or up into high-altitude views.
+        if (layerState._hoverCardId) {
+          parts.hover?.clearHoverCard?.();
+          parts.cards?.pushAmbientCardEntries?.();
+        }
         // enable() starts it for a move already under way.
         if (layerState._enabled) startViewMotionTimer();
       });
@@ -204,6 +258,10 @@ export function createLifecycle({
     layerState._horizonCullListener = null;
     layerState._moveStartListener?.();
     layerState._moveStartListener = null;
+    layerState._atlasTierListener?.();
+    layerState._atlasTierListener = null;
+    layerState._atlasFrameListener?.();
+    layerState._atlasFrameListener = null;
     layerState._cameraMoving = false;
     layerState._viewListenerCamera = null;
     stopViewMotionTimer();
@@ -228,11 +286,11 @@ export function createLifecycle({
     for (const record of layerState._records || [])
       if (record) record.probeToken = (record.probeToken || 0) + 1;
     layerState._records = [];
+    layerState._catalogLoaded = false;
     layerState._recordById = new Map();
     layerState._catalogVersion += 1;
+    layerState._cameraWalk = null;
     layerState._viewRecords = [];
-    layerState._pickerRecords = [];
-    layerState._cameraIndexCache = null;
     layerState._coverageVisibleIds = new Set();
     layerState._neighborCountCache = null;
     layerState._coverageCohort = null;
@@ -246,9 +304,14 @@ export function createLifecycle({
     layerState._lastError = null;
     layerState._lastFocusStyleAt = 0;
     layerState._activeFocusStyleCount = 0;
-    // Task 5: the applied-regime tracker is record-set-scoped — a fresh init
+    // The applied-regime tracker is record-set-scoped — a fresh init
     // recomputes it against the then-current scene.
     layerState._lastAppliedRegime = null;
+    layerState._glowBand = -1;
+    layerState._glowCellLevel = -1;
+    layerState._glowBucketCache = null;
+    layerState._glowClusters = new Map();
+    layerState._feedTallyCache = null;
   }
   const methods = {
     /**
@@ -290,7 +353,7 @@ export function createLifecycle({
       );
       sourceAbort.signal.throwIfAborted();
 
-      // Task 5 (height-datum fix): the cameras' coords go through the Re:Earth
+      // The cameras without a shipped ground height go through the Re:Earth
       // ellipsoidal ground-prior resolver (network-cached — NOT a scene query;
       // the catalog's orthometric groundElevationM feeds the geoid fallback
       // chain), with a bounded wait so a cold upstream never hangs init.
@@ -301,8 +364,12 @@ export function createLifecycle({
       );
       layerState._count = layerState._records.length;
       layerState._catalogVersion += 1;
+      layerState._catalogLoaded = true;
+      layerState._glowBucketCache = null;
+      layerState._feedTallyCache = null;
+      layerState._panel?.invalidate();
 
-      // Task 5: if the prior batch lost init's bounded race, apply it post-hoc
+      // If the prior batch lost init's bounded race, apply it post-hoc
       // when it lands (pure recomputes — applyLateGroundPriors guards against
       // a torn-down/re-inited catalog).
       if (late) {
@@ -315,11 +382,9 @@ export function createLifecycle({
           .catch(() => {});
       }
 
-      // Task 5: track the surface regime the initial geometry was computed for
-      // and listen for map-stack changes (main.js re-dispatches
-      // MapStackController.onChange as this CustomEvent). The handler compares
-      // regimes itself, so 'switching'/'error' emissions and same-regime stack
-      // swaps (bing→osm) no-op.
+      // Track the surface regime used for initial geometry. src/app/scene.js
+      // dispatches this CustomEvent when the map stack changes. The handler
+      // ignores switching, error and same-regime emissions.
       layerState._lastAppliedRegime = parts.ground.currentSurfaceRegime();
       if (!layerState._mapStackListener && typeof window !== 'undefined') {
         layerState._mapStackListener = () =>
@@ -342,9 +407,8 @@ export function createLifecycle({
         );
       }
 
-      // Field-test fix (2026-07-06): horizon-cull on camera settle (pairs with
-      // the icons' always-on-top drawing) + one initial pass so the
-      // first paint is already culled.
+      // Horizon-cull on camera settle (pairs with the icons' always-on-top
+      // drawing) + one initial pass so the first paint is already culled.
       attachViewListeners();
       // A resize or rotation changes what is on screen without moving the
       // camera.
@@ -469,6 +533,13 @@ export function createLifecycle({
           const top = clickCard?.(event) ?? null;
           if (top && top.sourceId !== CCTV_OVERLAY_SOURCE_ID) return;
           if (top) {
+            if (presentation?.markerMode === 'glow') {
+              const cluster = layerState._glowClusters?.get(top.entryId);
+              if (cluster && cluster.count > 1 && cluster.cell) {
+                parts.navigation.zoomToCell(cluster.cell);
+                return;
+              }
+            }
             // A card of ours that is going away is still not the scene.
             if (layerState._recordById.has(top.entryId))
               activateCctvCameraFromWorldClick(
@@ -481,6 +552,13 @@ export function createLifecycle({
           // World and card clicks are explicit activations (they may send a
           // Road511 lookup or start a video).
           if (cameraId) {
+            if (presentation?.markerMode === 'glow') {
+              const cluster = layerState._glowClusters?.get(cameraId);
+              if (cluster && cluster.count > 1 && cluster.cell) {
+                parts.navigation.zoomToCell(cluster.cell);
+                return;
+              }
+            }
             activateCctvCameraFromWorldClick(
               cameraId,
               parts.selection.activateCameraExplicitly,
@@ -551,7 +629,7 @@ export function createLifecycle({
     enable() {
       layerState._enabled = true;
       layerState._lastUpdate = Date.now();
-      // Pick-ownership (H2): camera icons use the camera id directly;
+      // Pick-ownership: camera icons use the camera id directly;
       // coverage polyline entities use `cctv-<cameraId>-<role>` entity ids.
       registerPickOwner('cctv', (pickedId) =>
         ownsCctvPick(pickedId, layerState._recordById, GIZMO_ID_PREFIX),
@@ -579,10 +657,16 @@ export function createLifecycle({
         );
       }
       const activeRecord = parts.selection.getActiveRecord();
-      if (activeRecord) {
+      const allowProjectionNow =
+        Boolean(activeRecord) &&
+        (parts.model.isExplicitActiveCamera?.(activeRecord.camera.id) ||
+          parts.model.isPrefetchAltitudeAllowed?.() !== false);
+      if (allowProjectionNow) {
         parts.projection.ensureProjectionRuntime(activeRecord);
         parts.frames.refreshProjectionImage(activeRecord, true);
       }
+      // Switched on: Atlas stems grow out of the ground from nothing.
+      parts.rendering.resetAtlasStems?.();
       parts.rendering.refreshHorizonCulling();
       // Re-enabled mid-flight: moveStart has already fired.
       if (layerState._cameraMoving) startViewMotionTimer();
@@ -602,12 +686,12 @@ export function createLifecycle({
       layerState._removeFocusAppearListener = onFocusTargetAppear(() =>
         parts.projection.startProjectionLoop(),
       );
-      // Ambient card tier: shared host source + policy-gated frame pacer + the
-      // initial selection pass (moveEnd drives every later reselection).
+      // Ambient card tier: shared host source + initial selection pass (which
+      // arms the frame pacer only when street-zoom ambient cards or an active
+      // card actually exist; moveEnd drives every later reselection).
       layerState._cctvOverlayHost.setVisible(CCTV_OVERLAY_SOURCE_ID, true);
       // Vehicles driving behind a thumbnail are repainted over its picture.
       services.pictureTraffic?.setCctvThumbnailTrafficActive?.(true);
-      parts.cards.startCardFrameLoop();
       parts.cards.refreshAmbientCards();
       parts.area.maybeSeedArea();
       parts.presentation.notifyListeners();
@@ -637,14 +721,14 @@ export function createLifecycle({
       parts.projection.stopProjectionLoop();
       parts.geometryQueue.stopGeometryLoadQueue();
       stopViewMotionTimer();
-      // Ambient cards tear down COMPLETELY on disable (owner design point 6):
+      // Ambient cards tear down COMPLETELY on disable:
       // source entries, pacer timer, in-flight handlers, and caches.
       parts.cards.teardownAmbientCards();
+      parts.rendering.resetAtlasSelection?.();
       parts.rendering.hideCctvVisuals();
+      parts.rendering.hideViewIcons();
       // Nothing is in view while the layer is off.
       layerState._viewRecords = [];
-      layerState._pickerRecords = [];
-      layerState._cameraIndexCache = null;
       parts.presentation.notifyListeners();
     },
 
@@ -819,6 +903,7 @@ export function createLifecycle({
       parts.geometryQueue.stopGeometryLoadQueue();
       parts.cards.teardownAmbientCards();
       parts.geometry.destroyCoverageEntities();
+      parts.rendering.resetAtlasSelection?.();
       parts.rendering.destroyCameraIcons();
       parts.drawSets.dispose();
       clearRuntimeState();
@@ -836,10 +921,41 @@ export function createLifecycle({
     },
   };
 
+  /**
+   * Whether the loaded camera catalog has any camera within `radiusKm` of
+   * `(lat, lon)`. Returns `null` while the catalog has not loaded yet.
+   *
+   * @param {number} lat
+   * @param {number} lon
+   * @param {number} [radiusKm=25]
+   * @returns {boolean|null}
+   */
+  function hasCamerasNear(lat, lon, radiusKm = 25) {
+    if (!layerState._catalogLoaded) return null;
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      !Number.isFinite(radiusKm) ||
+      radiusKm < 0
+    )
+      return false;
+    const latMargin = radiusKm / 111 + 0.1;
+    const point = { lat, lon };
+    for (const record of layerState._records) {
+      const cam = record?.camera;
+      if (!cam || !Number.isFinite(cam.lat) || !Number.isFinite(cam.lon))
+        continue;
+      if (Math.abs(cam.lat - lat) > latMargin) continue;
+      if (greatCircleKm(point, { lat: cam.lat, lon: cam.lon }) <= radiusKm)
+        return true;
+    }
+    return false;
+  }
+
   return {
-    clearRuntimeState,
     attachViewListeners,
     detachViewListeners,
+    hasCamerasNear,
     methods,
   };
 }

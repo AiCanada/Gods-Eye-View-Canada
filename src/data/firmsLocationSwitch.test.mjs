@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { createFirmsHeatmapLayer } from './firmsHeatmap.js';
+import { createFirmsHeatmapLayer } from '../testSupport/firmsLayer.mjs';
 import { FIRMS_OVERLAY_SOURCE_ID } from './firmsLabels.js';
 import { getContextStore } from './contextStore.js';
 import { isOwnedByOtherLayer } from './pickRegistry.js';
@@ -364,7 +364,9 @@ test('in the far heat bands leave releases the old view\'s markers and cards but
   try {
     await h.boot();
     assert.ok(h.sprites() > 0, 'precondition: the hand-off markers are built under the heatmap');
-    assert.ok(h.latestEntries().length > 0, 'precondition: the far band publishes its cards');
+    // Upstream quiets ambient fire cards above 3,150 km (orbital quiet), so
+    // the far heat bands publish none.
+    assert.equal(h.latestEntries().length, 0, 'no ambient cards at orbit');
     assert.equal(h.heatLayers().length, 1, 'precondition: the heatmap is draped');
     const [heat] = h.heatLayers();
     const clears = h.cleared.length;
@@ -378,7 +380,7 @@ test('in the far heat bands leave releases the old view\'s markers and cards but
     h.layer.onLocationArrive({ from: FROM, to: TO });
     assert.ok(h.sprites() > 0, 'arrival rebuilds the markers from the kept data');
     assert.ok(h.publishCount() > publishes, 'arrival republishes the cards');
-    assert.ok(h.latestEntries().length > 0);
+    assert.equal(h.latestEntries().length, 0, 'still none at orbit');
     assert.deepEqual(h.heatLayers(), [heat], 'arrival keeps the same heatmap');
   } finally {
     h.cleanup();

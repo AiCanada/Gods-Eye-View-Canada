@@ -15,7 +15,7 @@ import {
   createBrowserViteConfig,
   escapeFsDenyPath,
 } from '../../build/vite.js';
-import standaloneConfig, * as compatibility from '../../vite.config.js';
+import standaloneConfig from '../../vite.config.js';
 import * as providers from '../../server/providers/local.js';
 import { apiNotFoundPlugin } from '../../server/standalone/api-not-found.js';
 import { makeFixtureRoot } from './fixtureRoot.mjs';
@@ -184,6 +184,14 @@ test('explicit build inputs preserve browser-only defines, plugin order and loop
   );
 });
 
+test('each bundled worker is one file, its dynamic imports inlined', () => {
+  // The default 'iife' worker format cannot split code; the COG worker's
+  // geotiff loads its decoders through dynamic import().
+  const { worker } = createBrowserViteConfig();
+  assert.equal(worker.format ?? 'iife', 'iife');
+  assert.equal(worker.rollupOptions.output.inlineDynamicImports, true);
+});
+
 test('build helper does not discover environment values or construct local providers', () => {
   const before = process.env.GOOGLE_MAPS_API_KEY;
   process.env.GOOGLE_MAPS_API_KEY = 'environment-fixture';
@@ -203,9 +211,7 @@ test('build helper does not discover environment values or construct local provi
   }
 });
 
-test('root config retains existing named exports and standalone provider order', () => {
-  for (const [name, value] of Object.entries(providers))
-    assert.equal(compatibility[name], value, name);
+test('root config keeps the standalone provider order', () => {
   const config = standaloneConfig(
     { mode: 'test', sourceRoot: isolatedCwd },
     { nominatimStorageDir },

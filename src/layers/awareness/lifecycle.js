@@ -1,13 +1,16 @@
 import { canvasOf, findCamera, findFrame } from '../../render/rendererOf.js';
 import { AWARENESS_RANGE_PULSE } from './policy.js';
+import {
+  awarenessClearIsEviction,
+  awarenessClearIsLocationSwitch,
+  awarenessRefreshDecision,
+  contextTargetFlyToAllowed,
+} from './model.js';
+import { awarenessClearMatchesSubject } from './subject.js';
 
-export function createLifecycle({
-  state: layerState,
-  services,
-  parts,
-  source,
-}) {
+export function createLifecycle({ state: layerState, services, parts }) {
   const { holdContinuousRender, releaseContinuousRender } = services.render;
+  const drawnSubjectPos = { x: 0, y: 0, z: 0 };
 
   /**
    * Note the user handling the map's camera (pointer, wheel or touch on the
@@ -166,7 +169,7 @@ export function createLifecycle({
           )
             parts.rendering.wakePulses();
         }
-        const decision = parts.model.awarenessRefreshDecision({
+        const decision = awarenessRefreshDecision({
           nowMs: now,
           lastRefreshMs: layerState.lastSubjectRefreshMs,
           lastPoseChangeMs: layerState.lastCameraPoseChangeMs,
@@ -174,6 +177,21 @@ export function createLifecycle({
         });
         layerState.cameraMoving = decision.moving;
         syncAwarenessRenderHold();
+        // Keep the 250 km ring frame-locked to a moving aircraft on every
+        // rendered frame (including timeline scrubs) while cohort evaluation
+        // keeps its throttled cadence below.
+        if (
+          layerState.visual &&
+          layerState.subject &&
+          (layerState.subject.layerId === 'flights' ||
+            layerState.subject.layerId === 'military')
+        ) {
+          const drawnPos = parts.subject?.resolveDrawnAircraftPosition?.(
+            layerState.subject,
+            drawnSubjectPos,
+          );
+          if (drawnPos) parts.rendering?.syncVisualPosition?.(drawnPos);
+        }
         if (!decision.refresh) return;
         layerState.lastSubjectRefreshMs = now;
         if (
@@ -243,25 +261,20 @@ export function createLifecycle({
         if (!layerState.enabled) return;
         const subject = parts.subject.subjectFromContext(event.detail);
         if (!subject) return;
-        if (parts.model.contextTargetFlyToAllowed(subject.layerId))
+        if (contextTargetFlyToAllowed(subject.layerId))
           parts.model.releaseAircraftTracking();
         parts.subject.selectSubject(subject);
       };
       layerState.clearListener = (event) => {
         if (!layerState.enabled || layerState.pendingSelectionKey) return;
-        if (
-          !parts.subject.awarenessClearMatchesSubject(
-            layerState.subject,
-            event.detail,
-          )
-        )
+        if (!awarenessClearMatchesSubject(layerState.subject, event.detail))
           return;
         // A location switch keeps the subject exactly as it was: no teardown and
         // no CONTACT LOST cue, whichever leave hook ran first.
-        if (parts.model.awarenessClearIsLocationSwitch(event.detail)) return;
+        if (awarenessClearIsLocationSwitch(event.detail)) return;
         // An eviction keeps the subject so the readout can hold last-known
         // values; only a deliberate clear tears the selection down.
-        if (parts.model.awarenessClearIsEviction(event.detail)) {
+        if (awarenessClearIsEviction(event.detail)) {
           parts.subject.markSubjectEvicted();
           return;
         }
@@ -272,16 +285,13 @@ export function createLifecycle({
         const cleared = event.detail;
         if (layerState.pendingSelectionKey) return;
         if (
-          parts.subject.awarenessClearMatchesSubject(
-            layerState.subject,
-            cleared,
-          ) &&
+          awarenessClearMatchesSubject(layerState.subject, cleared) &&
           String(layerState.subject?.id) === String(cleared?.id)
         ) {
           // A location switch keeps the subject exactly as it was. Like an
           // eviction it leaves autoFocusAttempted alone: nothing was deselected.
-          if (parts.model.awarenessClearIsLocationSwitch(cleared)) return;
-          if (parts.model.awarenessClearIsEviction(cleared)) {
+          if (awarenessClearIsLocationSwitch(cleared)) return;
+          if (awarenessClearIsEviction(cleared)) {
             // Deliberately does NOT set autoFocusAttempted: the subject survives,
             // so the entry fallback has nothing to replace and the settlement
             // guard below stays scoped to real deselects.
@@ -326,7 +336,7 @@ export function createLifecycle({
       layerState.autoFocusAttempted = false;
       layerState.autoFocusRetryPending = false;
       layerState.subject = null;
-      services.installations?.setContextAnchor?.(null);
+      services.installations.setContextAnchor(null);
       layerState.results = null;
       layerState.lastSubjectRefreshMs = 0;
       layerState.lastEvaluatedPosition = null;
@@ -361,11 +371,14 @@ export function createLifecycle({
       parts.dependencies.watchAdoptions(null);
       layerState.dataManager = null;
     },
+
+    update() {
+      parts.subject.refreshSelectedSubject();
+      return Promise.resolve();
+    },
   };
 
   return {
-    cameraMotionSignature,
-    syncAwarenessRenderHold,
     attachRuntimeListeners,
     detachRuntimeListeners,
     methods,

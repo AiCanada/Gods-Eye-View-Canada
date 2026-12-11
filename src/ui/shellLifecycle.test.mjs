@@ -300,7 +300,7 @@ test('recording restores the original HUD after repeated entry and revokes retai
   }
 });
 
-test('weather rail orders between CCTV and Context, resets positions, observes and presents chrome', (t) => {
+test('Visual leads the right rail before Context (the fork order), observes and presents chrome (Weather is a list in it)', (t) => {
   const f = fixture();
   const observed = new Set();
   const previousResizeObserver = globalThis.ResizeObserver;
@@ -327,12 +327,7 @@ test('weather rail orders between CCTV and Context, resets positions, observes a
       stack.children.splice(index, 0, panel);
     };
     stack.prepend = (panel) => stack.insertBefore(panel, stack.children[0]);
-    for (const id of [
-      'pp-toggles',
-      'cctv-panel',
-      'weather-panel',
-      'global-context-panel',
-    ]) {
+    for (const id of ['pp-toggles', 'global-context-panel']) {
       const panel = f.nodes.get(id) || f.element();
       panel.id = id;
       const positions = new Map(
@@ -348,8 +343,8 @@ test('weather rail orders between CCTV and Context, resets positions, observes a
       panel.classList.add('panel-draggable', 'panel-dragging', 'collapsed');
       f.nodes.set(id, panel);
     }
-    const weather = f.nodes.get('weather-panel');
-    stack.children = [weather, f.nodes.get('global-context-panel')];
+    const context = f.nodes.get('global-context-panel');
+    stack.children = [context];
     const store = usePanelChromeStore(createPinia());
     const chrome = {
       _chromeStore: store,
@@ -369,21 +364,17 @@ test('weather rail orders between CCTV and Context, resets positions, observes a
     owner._initRightPanelAdaptiveLayout();
     assert.deepEqual(
       stack.children.map((panel) => panel.id),
-      ['pp-toggles', 'cctv-panel', 'weather-panel', 'global-context-panel'],
+      ['pp-toggles', 'global-context-panel'],
     );
-    assert.ok(observed.has(weather));
-    // A window dragged out earlier comes back to the rail without its place.
-    assert.equal(weather.style.positions.size, 0);
-    assert.equal(weather.classList.contains('panel-draggable'), false);
-    assert.equal(weather.classList.contains('panel-dragging'), false);
+    assert.ok(observed.has(context));
     // Moving a panel into the rail leaves its state as it was.
     assert.deepEqual(presented, []);
-    followPanelState(store, 'weather-panel', weather);
-    PanelChrome.prototype._presentPanel.call(chrome, weather, {
+    followPanelState(store, 'global-context-panel', context);
+    PanelChrome.prototype._presentPanel.call(chrome, context, {
       collapsed: false,
     });
-    assert.equal(store.panels['weather-panel'].collapsed, false);
-    assert.equal(weather.classList.contains('collapsed'), false);
+    assert.equal(store.panels['global-context-panel'].collapsed, false);
+    assert.equal(context.classList.contains('collapsed'), false);
     owner.destroy();
     assert.equal(observed.size, 0);
     assert.equal(f.frames.size, 0);

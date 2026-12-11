@@ -11,20 +11,13 @@ import {
 
 const SHARE_PANEL_STATE_SPECS = Object.freeze([
   { id: 'data-panel' },
-  { id: 'cctv-panel' },
-  { id: 'weather-panel' },
-  { id: 'news-panel' },
-  { id: 'recent-imagery-panel' },
-  { id: 'street-level-panel' },
-  { id: 'radio-panel' },
   { id: 'scene-panel' },
   { id: 'global-context-panel' },
-  { id: 'space-missions-panel' },
   { id: 'pp-toggles' },
   { id: 'param-slider-panel' },
 ]);
 /**
- * The left panels Cockpit keeps (Data Layers, and Utilities for Directions):
+ * The left panels Cockpit keeps (Data Layers, and Tools for Directions):
  * opening one there folds the Cockpit context rail away until it closes.
  */
 const COCKPIT_LEFT_PANEL_IDS = new Set(['data-panel', 'utilities-panel']);
@@ -32,21 +25,14 @@ const COCKPIT_LEFT_PANEL_IDS = new Set(['data-panel', 'utilities-panel']);
 const COCKPIT_ENTRY_COLLAPSE_PANEL_IDS = Object.freeze([
   'ask-panel',
   'data-panel',
-  'cctv-panel',
-  'weather-panel',
-  'news-panel',
-  'recent-imagery-panel',
   'sst-panel',
   'ultra-panel',
-  'street-level-panel',
   'scene-panel',
   'social-panel',
   'outbreak-panel',
   'utilities-panel',
   'pp-toggles',
   'global-context-panel',
-  'space-missions-panel',
-  'radio-panel',
 ]);
 
 /** Own panel disclosure, docking, persistence and Cockpit rail restoration. */
@@ -142,6 +128,7 @@ export class PanelChrome {
   }
 
   _initPanelChrome() {
+    this._panelPosition._resetStrayDisplayOpen();
     for (const control of this._panelDisclosureControls || [])
       control.destroy();
     this._panelDisclosureControls = [];
@@ -272,8 +259,6 @@ export class PanelChrome {
     // Content skipped while the panel was closed is painted now, before the
     // layout pass measures the panel or anything reads its rows.
     if (!next.collapsed) flushPanelContent(panelEl);
-    // The Context header's radio control says whether Radio is open.
-    if (panelEl.id === 'radio-panel') this._syncContextRadioLauncherState?.();
   }
 
   /**
@@ -365,6 +350,8 @@ export class PanelChrome {
       this._panelLayout._leftStackPreferredPanelId = null;
     }
     if (!restore && !nextCollapsed && rightOwnerPanel) {
+      if (explicit && !document.body?.classList.contains('mobile-shell'))
+        this._chromeStore.claimRightRail(this._chromeToken);
       this._panelLayout._rightStackPreferredPanelId = rightOwnerPanel.id;
     } else if (
       explicit &&
@@ -414,13 +401,14 @@ export class PanelChrome {
       nextCollapsed &&
       this.cockpitView?.active &&
       COCKPIT_LEFT_PANEL_IDS.has(panelId) &&
-      this._cockpitContextCollapsedForDataPanel &&
       !this._otherCockpitLeftPanelOpen(panelId)
     ) {
-      this._cockpitContextCollapsedForDataPanel = false;
-      this.cockpitView.setContextCollapsed(false);
+      if (this._cockpitContextCollapsedForDataPanel) {
+        this._cockpitContextCollapsedForDataPanel = false;
+        this.cockpitView.setContextCollapsed(false);
+      }
     }
-    if (persist !== false)
+    if (persist !== false && !this._persistenceHolds)
       this._savePanelCollapsedState(panelId, nextCollapsed);
     if (panelId === 'pp-toggles') {
       this._layoutRightPanels();
@@ -428,13 +416,26 @@ export class PanelChrome {
     if (this._rightPanelStack?.contains(panelEl)) {
       this._scheduleRightPanelLayout({ reconsiderAutoCollapse: true });
     }
-    if (panelId === 'cctv-panel') {
-      this._syncCctvPanelViewport();
-    }
     this._scheduleLeftPanelLayout({
       reconsiderAutoCollapse: this._leftPanelStack?.contains(panelEl) === true,
     });
     if (syncShare) this.shareLinkManager?.onPanelStateChange?.();
+  }
+
+  /**
+   * While held, panels open and close as asked but no collapsed-state choice
+   * is written to localStorage. Returns an idempotent release function.
+   * @returns {() => void}
+   */
+  suspendPanelPersistence() {
+    this._persistenceHolds = (this._persistenceHolds ?? 0) + 1;
+    let held = true;
+    return () => {
+      if (held) {
+        held = false;
+        this._persistenceHolds -= 1;
+      }
+    };
   }
 
   _layoutRightPanels() {

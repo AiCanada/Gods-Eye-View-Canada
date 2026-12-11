@@ -18,7 +18,6 @@
     > :is(
       #ask-panel,
       #ultra-panel,
-      #cctv-panel,
       #social-panel,
       #outbreak-panel,
       #ai-world-panel,
@@ -28,10 +27,6 @@
       #data-panel,
       #sst-panel,
       #scene-panel,
-      #radio-panel,
-      #weather-panel,
-      #recent-imagery-panel,
-      #street-level-panel,
       #global-context-panel
     ).panel-user-wide:not(.collapsed):not(.panel-floating) {
     width: min(var(--panel-user-width), calc(100vw - 16px));
@@ -43,7 +38,6 @@
     > :is(
       #ask-panel,
       #ultra-panel,
-      #cctv-panel,
       #social-panel,
       #outbreak-panel,
       #ai-world-panel,
@@ -53,10 +47,6 @@
       #data-panel,
       #sst-panel,
       #scene-panel,
-      #radio-panel,
-      #weather-panel,
-      #recent-imagery-panel,
-      #street-level-panel,
       #global-context-panel
     ).panel-user-sized:not(.collapsed):not(.panel-floating) {
     flex: 0 0 auto;
@@ -71,7 +61,6 @@
     > :is(
       .ask-panel-inner,
       .ultra-panel-inner,
-      .cctv-panel-inner,
       .social-panel-inner,
       .outbreak-panel-inner,
       .ai-world-panel-inner,
@@ -80,10 +69,6 @@
       .data-panel-inner,
       .sst-panel-inner,
       .scene-panel-inner,
-      .radio-panel-inner,
-      .weather-panel-inner,
-      .recent-imagery-panel-inner,
-      .street-level-panel-inner,
       .global-context-panel-inner
     ) {
     box-sizing: border-box;

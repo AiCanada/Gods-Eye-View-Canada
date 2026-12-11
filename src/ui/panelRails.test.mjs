@@ -91,11 +91,22 @@ function element(
       right: left + width,
       bottom: top + height,
     },
+    // As in the DOM, add() and remove() rewrite the class attribute (a
+    // mutation record) every time; toggle() with a force only on a change.
+    classWrites: 0,
     classList: {
       contains: (name) => classes.has(name),
-      add: (...names) => names.forEach((name) => classes.add(name)),
-      remove: (...names) => names.forEach((name) => classes.delete(name)),
+      add: (...names) => {
+        node.classWrites += 1;
+        names.forEach((name) => classes.add(name));
+      },
+      remove: (...names) => {
+        node.classWrites += 1;
+        names.forEach((name) => classes.delete(name));
+      },
       toggle(name, value) {
+        if (Boolean(value) === classes.has(name)) return;
+        node.classWrites += 1;
         if (value) classes.add(name);
         else classes.delete(name);
       },
@@ -365,6 +376,19 @@ for (const side of ['left', 'right']) {
       '',
     );
     assert.equal(f.first.getAttribute('aria-hidden'), undefined);
+  });
+  test(`${side} phone layout writes no class on a pass that changes nothing`, () => {
+    // The stack's MutationObserver lays the rail out again on any class
+    // write in it, so a rewrite of an unchanged class would lay it out on
+    // every frame.
+    const f = fixture(side, { mobile: true });
+    f.expand(f.first, 250);
+    f.run();
+    const writes = () =>
+      [f.stack, f.first, f.second].reduce((sum, n) => sum + n.classWrites, 0);
+    const before = writes();
+    f.run();
+    assert.equal(writes(), before);
   });
   test(`${side} constrained layout keeps every open panel open and shares the corridor, the preferred panel first`, () => {
     // Owner ruling, 2026-09-27: boxes opened together stay open on both rails.
@@ -788,7 +812,8 @@ function thrashingRightRail({
   focused = false,
   weatherOpen = false,
   painted = true,
-  tallId = 'cctv-panel',
+  // An open Context panel takes the full column.
+  tallId = 'global-context-panel',
 } = {}) {
   const f = fixture('right');
   f.options.windowRef.innerHeight = 920;
@@ -800,9 +825,12 @@ function thrashingRightRail({
     height: 444,
     collapsed: !weatherOpen,
   });
-  const context = element('global-context-panel', { collapsed: true });
+  const context =
+    tallId === 'global-context-panel'
+      ? null
+      : element('global-context-panel', { collapsed: true });
   if (!weatherOpen) weather.classList.add('layout-auto-collapsed');
-  f.stack.children = [display, cctv, weather, context];
+  f.stack.children = [display, cctv, weather, context].filter(Boolean);
   f.stack.classList.toggle('layout-focus', focused);
   f.options.preferredPanelId = cctv.id;
   f.options.displayPanel = display;
@@ -864,9 +892,9 @@ for (const focused of [false, true]) {
       assert.equal(f.stack.getAttribute('data-rail-measuring'), undefined);
     }
     assert.deepEqual(modes, Array(10).fill('overlap'));
-    // The collapsed tabs stay on the rail (owner ruling, 2026-09-27), so all
-    // three count: 629 + 3 × 44 + 3 × 8 gap.
-    assert.deepEqual(needs, Array(10).fill('785.0'));
+    // The collapsed tabs stay on the rail (owner ruling, 2026-09-27), so both
+    // count beside the open Context: 629 + 2 × 44 + 2 × 8 gap.
+    assert.deepEqual(needs, Array(10).fill('733.0'));
     assert.equal(f.retries(), 0);
     assert.equal(f.cctv.writes.filter(([op]) => op === 'remove').length, 0);
   });
@@ -912,7 +940,7 @@ test('right rail enters focus only above available height and leaves below the f
 });
 
 // Unpainted, so the box does not float and the focus decision shows.
-test('an open CCTV panel takes the full column however short its content', () => {
+test('an open Context panel takes the full column however short its content', () => {
   const f = thrashingRightRail({ painted: false });
   f.cctv.intrinsicHeight = 200;
   f.run();
@@ -1048,12 +1076,7 @@ function flatRules(block) {
 
 test('narrow-screen rails pin every hosted panel glow inside its panel box', () => {
   const css = readStylesheet(new URL('../../style.css', import.meta.url));
-  for (const panel of [
-    'data-panel',
-    'utilities-panel',
-    'scene-panel',
-    'cctv-panel',
-  ]) {
+  for (const panel of ['data-panel', 'utilities-panel', 'scene-panel']) {
     // The glow rule may be shared: `#data-panel .panel-glow, #utilities-panel .panel-glow {`.
     assert.match(
       css,
@@ -1208,41 +1231,91 @@ test('left rail keeps collapsed panels shown beside Cockpit, both boxes open', (
   assert.equal(f.first.getAttribute('aria-hidden'), undefined);
 });
 
-test('the right rail is laid out again when the Stories card can appear or go', async () => {
-  const { movesStoriesCard } = await import('./panelLayoutController.js');
-  const node = (id, inner = null) => ({
-    id,
-    querySelector: (selector) =>
-      inner && selector.split(', ').includes(`#${inner}`) ? {} : null,
+test('open Context fills the available lane as its results change', () => {
+  const f = fixture('right', { hud: { visible: true, variant: 'minimal' } });
+  f.first.id = 'global-context-panel';
+  const height = () =>
+    parseFloat(
+      f.first.style.getPropertyValue('--right-panel-allocated-height'),
+    );
+  f.expand(f.first, 180);
+  f.run();
+  const available =
+    Number(f.options.stack.dataset.safeBottom) -
+    Number(f.options.stack.dataset.safeTop);
+  assert.ok(available > 360);
+  // God's Eye View Canada: the open box floats below the collapsed tabs,
+  // which stay on the rail (owner rulings 2026-09-27 and 2026-09-28): Context
+  // fills the lane from there.
+  const below = () =>
+    parseFloat(f.first.style.getPropertyValue('--panel-overlap-top')) || 0;
+  assert.ok(Math.abs(height() + below() - available) <= 0.1);
+  f.expand(f.first, 360);
+  f.run();
+  assert.ok(Math.abs(height() + below() - available) <= 0.1);
+});
+
+test('a moving Context keeps the lone panel aligned until its new height settles', () => {
+  const f = fixture('right', { hud: { visible: true, variant: 'minimal' } });
+  f.first.id = 'global-context-panel';
+  f.stack.children = [f.first];
+  const rail = element('rail-buttons');
+  f.stack.querySelector = (selector) =>
+    selector === '.ui-rail--sole-open' ? rail : null;
+  f.stack.computed.getPropertyValue = f.stack.style.getPropertyValue;
+  f.expand(f.first, 300);
+  f.run();
+  assert.equal(f.stack.dataset.soleTop, 'aligned');
+  const alignedTop = Number(f.stack.dataset.safeTop);
+
+  f.first.setAttribute('data-context-moving', 'true');
+  f.expand(f.first, 2000);
+  f.run();
+  assert.equal(f.stack.dataset.soleTop, 'aligned');
+  assert.equal(Number(f.stack.dataset.safeTop), alignedTop);
+
+  f.first.removeAttribute('data-context-moving');
+  f.run();
+  assert.equal(f.stack.dataset.soleTop, 'raised');
+  // God's Eye View Canada: an open box floats from the lane's own top over
+  // the HUD (owner ruling, 2026-09-28), so raising it moves nothing.
+  assert.equal(Number(f.stack.dataset.safeTop), alignedTop);
+});
+
+test('showing the first-visit Stories card leaves the Context top and height alone', async (t) => {
+  const { PanelLayoutController } = await import('./panelLayoutController.js');
+  const f = fixture('right');
+  f.first.id = 'global-context-panel';
+  f.expand(f.first, 500);
+  const popup = element('hPop', { left: 1100, top: 132, height: 240 });
+  let shown = false;
+  globalThis.document = {
+    getElementById: (id) => (id === 'right-context-rail' ? f.stack : null),
+    querySelectorAll: (selector) =>
+      shown && selector.split(', ').includes('#hPop') ? [popup] : [],
+  };
+  globalThis.window = f.options.windowRef;
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.window;
   });
-  const childList = (added = [], removed = []) => ({
-    type: 'childList',
-    addedNodes: added,
-    removedNodes: removed,
+  const controller = new PanelLayoutController({
+    readHud: () => f.options.hud,
+    presentPanel: f.options.onCollapse,
+    readDisplayScrollTop: f.options.readDisplayScrollTop,
   });
-  const bodyClass = (oldValue, now) => ({
-    type: 'attributes',
-    oldValue,
-    target: { classList: { contains: (name) => now.includes(name) } },
-  });
-  // The card itself, or a wrapper holding it, comes or goes.
-  assert.equal(movesStoriesCard(childList([node('hPop')])), true);
-  assert.equal(movesStoriesCard(childList([], [node('', 'hPop')])), true);
-  // The welcome, which hides the card, is removed.
-  assert.equal(
-    movesStoriesCard(childList([], [node('first-run-launcher')])),
-    true,
-  );
-  // Story playback's own changes do not lay the rail out.
-  assert.equal(movesStoriesCard(childList([node('story-frame')])), false);
-  // Only the welcome's loading class coming or going counts.
-  assert.equal(
-    movesStoriesCard(bodyClass('first-run-opening-stories', ['stories-mode'])),
-    true,
-  );
-  assert.equal(
-    movesStoriesCard(bodyClass('', ['first-run-opening-stories'])),
-    true,
-  );
-  assert.equal(movesStoriesCard(bodyClass('a', ['b'])), false);
+  function bounds() {
+    controller._syncRightPanelAdaptiveLayout();
+    return [
+      f.stack.style.getPropertyValue('--right-stack-safe-top'),
+      f.first.style.getPropertyValue('--right-panel-allocated-height'),
+    ];
+  }
+
+  const closed = bounds();
+  assert.ok(closed.every((value) => Number.isFinite(parseFloat(value))));
+  shown = true;
+  assert.deepEqual(bounds(), closed);
+  shown = false;
+  assert.deepEqual(bounds(), closed);
 });

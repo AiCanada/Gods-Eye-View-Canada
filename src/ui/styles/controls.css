@@ -1,17 +1,3 @@
-.panel-inner {
-  position: relative;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--panel-radius);
-  padding: 16px 20px 18px;
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.03) inset,
-    0 1px 0 rgba(255, 255, 255, 0.06) inset;
-}
-
 .panel-header {
   display: flex;
   align-items: center;
@@ -78,11 +64,6 @@
   max-height: max-content;
   width: var(--right-display-collapsed-width) !important;
   height: auto !important;
-}
-.panel-floating[style*='height'] > .cctv-panel-inner {
-  box-sizing: border-box;
-  height: 100%;
-  max-height: none;
 }
 .panel-resize-edge,
 .panel-resize-grip {
@@ -189,7 +170,7 @@
 }
 
 /* A hovered panel sets --rail-label-hover on itself (see below); its own
-   header picks it up. Radio sits inside Context and keeps its own colour. */
+   header picks it up. */
 :root
   :is(#left-panel-stack, #right-context-rail)
   :is(
@@ -198,10 +179,6 @@
     :is(.panel-header, .pp-header-row) > .panel-collapse-btn
   ) {
   color: var(--rail-label-hover, var(--dock-label-color));
-}
-
-#radio-panel {
-  --rail-label-hover: initial;
 }
 
 /* A title never pushes its toggle out of the card: one that does not fit
@@ -216,8 +193,7 @@
 
 /* A collapsed launcher is 176px wide and its divider has no room to draw,
    so the header drops it and packs closer. English titles such as Recent
-   Imagery then fit whole. Only the rail's own launchers: Radio, nested in
-   Context, keeps its divider. */
+   Imagery then fit whole. */
 :root
   :is(#left-panel-stack, #right-context-rail)
   > .panel-collapsible.collapsed
@@ -261,8 +237,7 @@
 /* Translated titles run longer (Aktuelle Bilddaten), so a collapsed rail
    launcher sets them in compact type rather than pushing the disclosure
    button out of the card or cutting the word short. Chinese and Japanese
-   titles fit at full size and stay at or above their 9px floor (cjk.css);
-   Radio, nested in Context, is not a launcher. */
+   titles fit at full size and stay at or above their 9px floor (cjk.css). */
 html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
   :is(#left-panel-stack, #right-context-rail)
   > .panel-collapsible.collapsed
@@ -325,12 +300,7 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
       .data-panel-inner,
       .utilities-panel-inner,
       .scene-panel-inner,
-      .cctv-panel-inner,
-      .weather-panel-inner,
-      .recent-imagery-panel-inner,
-      .street-level-panel-inner,
       .global-context-panel-inner,
-      .space-missions-panel-inner,
       #pp-toggles:not(.collapsed),
       #pp-toggles.collapsed > .pp-header-row
     ) {
@@ -343,12 +313,7 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
       .data-panel-inner,
       .utilities-panel-inner,
       .scene-panel-inner,
-      .cctv-panel-inner,
-      .weather-panel-inner,
-      .recent-imagery-panel-inner,
-      .street-level-panel-inner,
       .global-context-panel-inner,
-      .space-missions-panel-inner,
       #pp-toggles:not(.collapsed),
       #pp-toggles.collapsed > .pp-header-row
     ):hover {
@@ -492,11 +457,9 @@ html[data-locale-pending] [data-i18n] {
   border: 1px solid var(--glass-border);
   border-radius: var(--panel-radius);
   background: var(--glass-bg);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--glass-elevation);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
 }
 
 #pp-toggles:not(.collapsed) > .pp-header-row,
@@ -560,11 +523,9 @@ html[data-locale-pending] [data-i18n] {
   border: 1px solid var(--glass-border);
   border-radius: var(--panel-radius);
   background: var(--glass-bg);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--glass-elevation);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
   cursor: default;
 }
 
@@ -785,12 +746,16 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   min-width: 0;
 }
 
-/* UTILITIES ▸ Draw: shape icons and colour swatches for the next shape, the
-   hint with Clear, then one row per drawn shape (named and recoloured there) */
+/* Draw's settings in Context (DrawSettings.vue): shape icons and colour
+   swatches for the next shape, then the hint. Each drawn shape is named and
+   recoloured on its card (DrawnShapeControls.vue). */
 #draw-mode-row {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   row-gap: 6px;
   column-gap: 10px;
+  margin-top: 0.4rem;
 }
 #draw-mode-row .draw-shape-seg {
   flex: 0 0 auto;
@@ -809,7 +774,7 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   align-items: center;
   gap: 6px;
 }
-#utilities-panel .draw-color {
+:is(.drawn-shape-controls, .draw-settings) .draw-color {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
@@ -819,24 +784,15 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   cursor: pointer;
 }
 /* The swatch keeps its own colour in every theme; only a ring marks it. */
-#utilities-panel .draw-color:is(.active, :hover, :focus-visible) {
+:is(.drawn-shape-controls, .draw-settings)
+  .draw-color:is(.active, :hover, :focus-visible) {
   border-color: rgba(0, 0, 0, 0.45);
   box-shadow: none;
 }
-#utilities-panel .draw-color.active,
-#utilities-panel .draw-color:focus-visible {
+:is(.drawn-shape-controls, .draw-settings) .draw-color.active,
+:is(.drawn-shape-controls, .draw-settings) .draw-color:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
-}
-#draw-label-row {
-  justify-content: space-between;
-  gap: 8px;
-}
-#draw-label-row .draw-hint {
-  flex: 1 1 auto;
-}
-.draw-mark-row {
-  flex-wrap: wrap;
 }
 .draw-mark-swatch {
   flex: 0 0 10px;
@@ -851,9 +807,8 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* The name reads as text until it is clicked into, and gives way so the
-   row's buttons stay on its line. */
-.draw-mark-row .draw-mark-name {
+/* On a shape's card the name reads as text until it is clicked into. */
+.drawn-shape-controls__name-row .draw-mark-name {
   flex: 1 1 0;
   width: 0;
   height: 22px;
@@ -874,16 +829,10 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   border-color: var(--accent);
   background: rgba(255, 255, 255, 0.06);
 }
-.draw-mark-row.hidden-mark .draw-mark-name,
-.draw-mark-row.hidden-mark .draw-mark-swatch {
-  opacity: 0.45;
-}
-/* What an application's row action said (a measurement, a confirmation), under
-   the row; empty, it takes no room. */
+/* Under an application's actions on a shape's card: what the last one said
+   (a count, a confirmation); an empty note takes no room. */
 .draw-mark-note {
-  order: 2;
-  flex-basis: 100%;
-  padding: 0 0 2px 16px;
+  margin: 0;
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.4px;
@@ -898,20 +847,9 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
   opacity: 0.5;
   cursor: progress;
 }
-.draw-mark-colors {
-  /* Right after its swatch for keyboard and screen readers, shown last. */
-  order: 1;
-  flex-basis: 100%;
-  padding: 2px 0 4px 16px;
-}
-.draw-clear-btn {
-  flex: 0 0 auto;
-  padding: 0 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-}
 .draw-hint {
   flex-basis: 100%;
+  margin: 0;
   font-family: var(--font-mono);
   font-size: 8px;
   letter-spacing: 0.6px;
@@ -922,7 +860,7 @@ body.gev-drawing #cesiumContainer canvas {
   cursor: crosshair;
 }
 
-/* UTILITIES ▸ Import: one row per imported file, and the drop-target outline */
+/* TOOLS ▸ Import: one row per imported file, and the drop-target outline */
 .geo-import-list {
   display: none;
   flex-direction: column;
@@ -1076,12 +1014,9 @@ body.ui-clean-view #cctv-sync-chip,
 body.ui-clean-view #pp-toggles,
 body.ui-clean-view #param-slider-panel,
 body.ui-clean-view #data-panel,
-body.ui-clean-view #cctv-panel,
 body.ui-clean-view #sst-panel,
 body.ui-clean-view #ultra-panel,
-body.ui-clean-view #radio-panel,
 body.ui-clean-view #global-context-panel,
-body.ui-clean-view #space-missions-panel,
 body.ui-clean-view #utilities-panel,
 body.ui-clean-view #scene-panel,
 body.ui-clean-view #social-panel,
@@ -1115,8 +1050,7 @@ body.ui-clean-view #scene-runtime.active {
   text-shadow: 0 0 6px rgba(0, 255, 80, 0.5);
 }
 
-#detection-toggle.panoptic,
-#detection-toggle.god {
+#detection-toggle.panoptic {
   border-color: rgba(0, 255, 80, 0.8);
   background: rgba(0, 255, 80, 0.18);
   box-shadow: 0 0 16px rgba(0, 255, 80, 0.25);
@@ -1152,9 +1086,9 @@ body.ui-clean-view #scene-runtime.active {
   border: 1px solid var(--glass-border);
   border-radius: 12px;
   padding: 14px 16px;
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: var(--glass-backdrop);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  box-shadow: var(--glass-elevation);
   opacity: 0;
   visibility: hidden;
   transform: translateY(6px);
@@ -1410,13 +1344,13 @@ html:not([lang='en']) .param-slider-row {
 
 /* Touch: Draw's swatches keep their small dots but answer a 24px target. */
 @media (pointer: coarse) {
-  #utilities-panel .draw-color,
-  #utilities-panel .draw-mark-swatch {
+  :is(.drawn-shape-controls, .draw-settings) .draw-color,
+  .drawn-shape-controls .draw-mark-swatch {
     position: relative;
   }
 
-  #utilities-panel .draw-color::before,
-  #utilities-panel .draw-mark-swatch::before {
+  :is(.drawn-shape-controls, .draw-settings) .draw-color::before,
+  .drawn-shape-controls .draw-mark-swatch::before {
     position: absolute;
     inset: 50% auto auto 50%;
     width: 24px;

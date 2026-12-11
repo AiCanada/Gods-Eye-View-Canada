@@ -38,7 +38,7 @@ const staticReport = (mmsi, name, extra = {}) => ({
 });
 
 const rowFor = (mmsi) =>
-  aisStreamRows(AISSTREAM_CACHE_MAX).find((row) => row.mmsi === mmsi);
+  aisStreamRows(AISSTREAM_CACHE_MAX).rows.find((row) => row.mmsi === mmsi);
 
 test('a name keeps through timed prunes while its vessel is live', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: T0 });
@@ -81,7 +81,7 @@ test('store-private stamps never reach served rows', (t) => {
   ingestAisStreamEnvelope(positionReport(mmsi, T0), true);
   ingestAisStreamEnvelope(staticReport(mmsi, 'LATE NAME'), true);
   ingestAisStreamEnvelope(positionReport(mmsi, T0), true);
-  for (const row of aisStreamRows(AISSTREAM_CACHE_MAX)) {
+  for (const row of aisStreamRows(AISSTREAM_CACHE_MAX).rows) {
     for (const key of ['_updatedAt', '_worldwide'])
       assert.equal(key in row, false, `${key} leaked for ${row.mmsi}`);
   }

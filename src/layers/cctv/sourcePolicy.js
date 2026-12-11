@@ -15,3 +15,11 @@ export const PRIVATE_POSITION_ENDPOINT = '/api/private-cams/position';
 export const PRIVATE_FRAME_PATH = /^\/api\/private-cams\/frame\/[^/?#]+$/;
 
 export const ACTIVE_FRAME_REFRESH_MS = 10000;
+
+/** The methods every camera source supplies. */
+export const CCTV_SOURCE_METHODS = Object.freeze([
+  'getCatalog',
+  'getHealth',
+  'getFrameUrl',
+  'getMediaUrl',
+]);

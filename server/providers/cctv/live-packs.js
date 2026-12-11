@@ -19,11 +19,14 @@ import {
   FINLAND_BOX,
   GREATER_LONDON_BOX,
   HOUSTON_BOX,
+  ICELAND_BOX,
+  LITHUANIA_BOX,
   NORWAY_BOX,
   NYC_BOX,
   NSW_BOX,
   ONTARIO_BOX,
   TALLINN_BOX,
+  TAIWAN_BOX,
   TEXAS_BOX,
   WARENDORF_BOX,
 } from './constants.js';
@@ -47,7 +50,10 @@ import {
   loadVegvesenSourcesFromOpenData,
   loadNycSourcesFromOpenData,
   loadHoustonSourcesFromOpenData,
+  loadIcelandSourcesFromOpenData,
 } from './sources.js';
+import { loadLithuaniaSources } from './lithuania.js';
+import { loadTaiwanSources } from './taiwan.js';
 
 /** Env kill switch: unset or anything but "0" means enabled. */
 const envEnabled = (env, name) => String(env[name] ?? '').trim() !== '0';
@@ -76,8 +82,9 @@ const LIVE_PACK_FORMAT = 'gev-cctv-live/1';
  * its coverage box, its country is enabled, and (Caltrans, TxDOT) it is
  * configured. CCTV_<PACK>_ENABLED=0 turns a pack off (TfL, Ontario, Fintraffic,
  * DriveBC, TxDOT, Tallinn, Tarktee, Warendorf, NSW, Calgary, DelDOT,
- * Vegvesen). NYC DOT stays off unless CCTV_NYC_ENABLED=1, and Houston
- * TranStar unless CCTV_HOUSTON_ENABLED=1. `key` names what the download
+ * Vegvesen, Iceland, Taiwan). NYC DOT stays off unless CCTV_NYC_ENABLED=1,
+ * Houston TranStar unless CCTV_HOUSTON_ENABLED=1, and Lithuania unless
+ * CCTV_LITHUANIA_ENABLED=1. `key` names what the download
  * depends on, so a changed setting refetches.
  */
 export const CCTV_LIVE_PACKS = Object.freeze([
@@ -239,6 +246,39 @@ export const CCTV_LIVE_PACKS = Object.freeze([
     enabled: (env) => envOptIn(env, 'CCTV_HOUSTON_ENABLED'),
     key: (env) => String(env.CCTV_HOUSTON_CAMERAS_URL || 'cctv-snapshots'),
     load: loadHoustonSourcesFromOpenData,
+  },
+  {
+    // Opt-in until the Via Lietuva open-data terms are confirmed to cover the
+    // camera photos (see DATA_SOURCES.md). The bundled international pack
+    // lists the same cameras under an address that now answers 400; a live
+    // camera of the same name within 1 km takes its place
+    // (catalog.js markLiveNameDuplicates).
+    name: 'lithuania',
+    country: 'LT',
+    box: LITHUANIA_BOX,
+    enabled: (env) => envOptIn(env, 'CCTV_LITHUANIA_ENABLED'),
+    key: () => 'eismoinfo',
+    load: loadLithuaniaSources,
+  },
+  {
+    // Vegagerðin's views at the addresses the bundled packs already use: a
+    // view both list is one camera; the live list adds the views since.
+    name: 'iceland',
+    country: 'IS',
+    box: ICELAND_BOX,
+    enabled: (env) => envEnabled(env, 'CCTV_ICELAND_ENABLED'),
+    key: () => 'vefmyndavelar2014_1',
+    load: loadIcelandSourcesFromOpenData,
+  },
+  {
+    // The Freeway and Highway Bureau tables, at the stream addresses the
+    // bundled international pack uses: a camera both list is one camera.
+    name: 'taiwan',
+    country: 'TW',
+    box: TAIWAN_BOX,
+    enabled: (env) => envEnabled(env, 'CCTV_TAIWAN_ENABLED'),
+    key: (env) => String(env.CCTV_TAIWAN_URL || 'motc20'),
+    load: loadTaiwanSources,
   },
 ]);
 

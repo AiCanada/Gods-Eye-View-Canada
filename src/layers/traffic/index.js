@@ -7,6 +7,7 @@ import { createAnimation } from './animation.js';
 import { createViewport } from './viewport.js';
 import { createFlow } from './flow.js';
 import { createRendering } from './rendering.js';
+import { createJamCallouts } from './jamCallouts.js';
 import { createControls } from './controls.js';
 import { createLifecycle } from './lifecycle.js';
 import { createRetention } from './retention.js';
@@ -39,15 +40,16 @@ export function createTrafficLayer({ services, source }) {
   parts.flow = createFlow(context);
   parts.retention = createRetention(context);
   parts.rendering = createRendering(context);
+  parts.jamCallouts = createJamCallouts(context);
   parts.controls = createControls(context);
   parts.lifecycle = createLifecycle(context);
   parts.queries = createQueries(context);
   parts.locationSwitch = createLocationSwitch(context);
   state._parseRoads = TRAFFIC_TIMING_ENABLED
-    ? (data, trace) =>
+    ? (data, trace, parsedBySource) =>
         trace
-          ? parts.timing.parseRoadsTimed(data, trace)
-          : parts.model.parseRoads(data)
+          ? parts.timing.parseRoadsTimed(data, trace, parsedBySource)
+          : parts.model.parseRoads(data, trace, parsedBySource)
     : parts.model.parseRoads;
 
   state._loadRoadsForBounds = TRAFFIC_TIMING_ENABLED
@@ -66,7 +68,7 @@ export function createTrafficLayer({ services, source }) {
     {},
     parts.controls.methods,
     parts.lifecycle.methods,
-    parts.ingestion?.methods,
+    parts.ingestion.methods,
     parts.queries.methods,
     parts.locationSwitch.methods,
     {

@@ -11,9 +11,13 @@ import {
   readPanelStackingRank,
   resolveHudRailLayout,
   restorePanelScroll,
+  preferredFirst,
+  visibleObstacles,
 } from './panelRailGeometry.js';
 
 import { settleSideAccordion } from './panelAccordion.js';
+
+const settledContextHeights = new WeakMap();
 
 /**
  * Where the left rail's top will settle, not where it is mid-transition:
@@ -135,8 +139,10 @@ export function layoutRightPanelRail({
   }
 
   if (isMobile) {
-    stack.classList.remove('layout-focus');
-    stack.classList.remove('layout-overlap');
+    // Only on a change: a class write lays the rail out again
+    // (see leftPanelRail.js).
+    stack.classList.toggle('layout-focus', false);
+    stack.classList.toggle('layout-overlap', false);
     stack.style.removeProperty('--right-stack-safe-top');
     stack.style.removeProperty('--right-stack-max-height');
     for (const panel of panels) {
@@ -174,32 +180,13 @@ export function layoutRightPanelRail({
     : viewportHeight * 0.26;
   const obstacleRects = [];
   const attributionRects = [];
-
-  for (const obstacle of obstacles) {
-    if (stack.contains(obstacle)) continue;
-    let hiddenByAncestor = false;
-    for (let element = obstacle; element; element = element.parentElement) {
-      const style = getComputedStyle(element);
-      if (
-        style.display === 'none' ||
-        style.visibility === 'hidden' ||
-        Number(style.opacity) === 0
-      ) {
-        hiddenByAncestor = true;
-        break;
-      }
-    }
-    if (hiddenByAncestor) continue;
-    const rect = obstacle.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
-    const bounds = {
-      left: rect.left,
-      right: rect.right,
-      top: rect.top,
-      bottom: rect.bottom,
-    };
-    obstacleRects.push(bounds);
-    if (isAttributionObstacle(obstacle)) attributionRects.push(bounds);
+  for (const { element: obstacle, rect } of visibleObstacles(
+    obstacles,
+    stack,
+    getComputedStyle,
+  )) {
+    obstacleRects.push(rect);
+    if (isAttributionObstacle(obstacle)) attributionRects.push(rect);
   }
 
   // Auto-collapsed headers contribute the same need even when exclusive
@@ -233,14 +220,20 @@ export function layoutRightPanelRail({
   stack.setAttribute('data-rail-measuring', '');
   try {
     for (const panel of measuredPanels) {
-      naturalHeights.set(
-        panel,
+      const collapsed = panel.classList.contains('collapsed');
+      const context = panel.id === 'global-context-panel' && !collapsed;
+      const moving =
+        context && panel.getAttribute('data-context-moving') === 'true';
+      const settled = moving ? settledContextHeights.get(panel) : undefined;
+      const height =
+        settled ??
         Math.max(
           panel.getBoundingClientRect().height,
           panel.scrollHeight || 0,
-          panel.classList.contains('collapsed') ? 42 : 0,
-        ),
-      );
+          collapsed ? 42 : 0,
+        );
+      if (context && !moving) settledContextHeights.set(panel, height);
+      naturalHeights.set(panel, height);
     }
   } finally {
     stack.removeAttribute('data-rail-measuring');
@@ -256,29 +249,56 @@ export function layoutRightPanelRail({
     gap * Math.max(0, measuredPanels.length - 1);
   // An open Context panel takes the column's full height: up to just under
   // the HUD readouts at the top of the screen, down to the usual bottom.
-  // CCTV does the same, so its feed and controls have the room.
-  const FULL_HEIGHT = new Set(['global-context-panel', 'cctv-panel']);
   const contextOpen = panels.some(
     (panel) =>
-      FULL_HEIGHT.has(panel.id) && !panel.classList.contains('collapsed'),
+      panel.id === 'global-context-panel' &&
+      !panel.classList.contains('collapsed'),
   );
   // Every panel starts level with the left rail, open or not, so the two
   // rails line up in every HUD layout (Minimal has no top-right readout to
-  // push this column down) and switching between Context, CCTV and Street
-  // Level does not move it. Only the two above also stretch to the bottom.
-  const layout = resolveHudRailLayout({
-    viewportHeight,
-    panelHeight: naturalHeight,
-    laneLeft: stackRect.left,
-    laneRight: stackRect.right,
-    obstacles: obstacleRects,
-    baseTop: alignedTop,
-    baseBottom: viewportHeight * 0.96,
-    gap: safeGap,
-    align: 'start',
-  });
+  // push this column down). Context is the only panel that stretches to the bottom.
+  // One panel alone in this column (its rail hidden while it is open): its
+  // lane includes the rail's gutter it moves over.
+  const soleOpen = Boolean(stack.querySelector?.('.ui-rail--sole-open'));
+  const gutter = soleOpen
+    ? parseFloat(
+        getComputedStyle(stack).getPropertyValue('--panel-rail-clearance'),
+      ) || 48
+    : 0;
+  const rtl = documentRef?.documentElement?.dir === 'rtl';
+  const reserve = Number(stack.dataset.cornerReserve) || 0;
+  const layoutFrom = (baseTop) =>
+    resolveHudRailLayout({
+      viewportHeight,
+      panelHeight: naturalHeight,
+      laneLeft: stackRect.left - (rtl ? gutter : 0),
+      laneRight: stackRect.right + (rtl ? 0 : gutter),
+      obstacles: obstacleRects,
+      baseTop,
+      baseBottom: viewportHeight * 0.96,
+      gap: safeGap,
+      align: 'start',
+    });
+  // A lone panel lines up with the left column's top while nothing is
+  // docked and what it shows fits there; it rises to the top-right row when
+  // something is docked or its content needs the room. Leaving the raised
+  // top takes a margin of spare room, so content that changes as it scrolls
+  // does not make it jump.
+  let layout = layoutFrom(alignedTop);
+  if (soleOpen && layout) {
+    const raised = stack.dataset.soleTop === 'raised';
+    const margin = raised ? Math.max(24, viewportHeight * 0.03) : 0;
+    const fitsAligned =
+      reserve === 0 && naturalHeight + margin <= layout.maxHeight;
+    if (!fitsAligned) layout = layoutFrom(0);
+    stack.dataset.soleTop = fitsAligned ? 'aligned' : 'raised';
+  } else delete stack.dataset.soleTop;
   if (!layout) return;
-  const { safeTop, safeBottom, maxHeight: availableHeight } = layout;
+  // The docked view and the mini player sit under Context in this column
+  // (ContextView.vue): the room they need comes off its bottom.
+  const safeTop = layout.safeTop;
+  const safeBottom = layout.safeBottom - reserve;
+  const availableHeight = Math.max(0, layout.maxHeight - reserve);
   const stabilityBand = Math.max(48, viewportHeight * 0.06);
   const wasFocused = stack.classList.contains('layout-focus');
   const shouldFocus =
@@ -306,14 +326,10 @@ export function layoutRightPanelRail({
   // Match the left lane: allocation order follows the latest explicit
   // disclosure, not DOM order. A focused panel is the fallback owner so
   // temporary presentation collapse never strands keyboard focus.
-  const expandedPanels = preferredExpandedPanel
-    ? [
-        preferredExpandedPanel,
-        ...expandedPanelsInDomOrder.filter(
-          (panel) => panel !== preferredExpandedPanel,
-        ),
-      ]
-    : expandedPanelsInDomOrder;
+  const expandedPanels = preferredFirst(
+    expandedPanelsInDomOrder,
+    preferredExpandedPanel,
+  );
   const expandedAvailableHeight = Math.max(
     0,
     safeBottom -
@@ -325,6 +341,16 @@ export function layoutRightPanelRail({
     naturalHeights: expandedPanels.map((panel) => naturalHeights.get(panel)),
     availableHeight: expandedAvailableHeight,
   });
+  const contextIndex = expandedPanels.findIndex(
+    ({ id }) => id === 'global-context-panel',
+  );
+  if (contextIndex >= 0) {
+    const used = expandedHeights.reduce((total, height) => total + height, 0);
+    expandedHeights[contextIndex] += Math.max(
+      0,
+      expandedAvailableHeight - used,
+    );
+  }
 
   // Owner ruling, 2026-09-28, matching the left lane: an open box floats over
   // the tactical HUD at both ends instead of sharing a corridor squeezed
@@ -385,6 +411,24 @@ export function layoutRightPanelRail({
     availableHeight: Math.max(0, railBottom - railTop - overlapOrigin),
     cascadeStep: PANEL_OVERLAP_CASCADE_PX,
   });
+  // Open Context fills the lane (upstream), as far as the cascade lets it:
+  // the box in front of it must keep its strip.
+  const overlapContext = cascadePanels.findIndex(
+    ({ id }) => id === 'global-context-panel',
+  );
+  if (overlapContext >= 0) {
+    const placement = overlapPlacements[overlapContext];
+    const lane = Math.max(0, railBottom - railTop - overlapOrigin);
+    const step =
+      cascadePanels.length > 1
+        ? (overlapPlacements.at(-1).offset - overlapPlacements[0].offset) /
+          (cascadePanels.length - 1)
+        : 0;
+    placement.height = Math.max(
+      placement.height,
+      lane - step * (cascadePanels.length - 1),
+    );
+  }
   // Every open box stays open (owner ruling, 2026-09-27), as on the left:
   // boxes opened together share the corridor, the newest first, and each
   // scrolls inside its share. Nothing is collapsed to make room for a
@@ -445,6 +489,10 @@ export function layoutRightPanelRail({
       : 'normal';
   stack.dataset.safeTop = railTop.toFixed(1);
   stack.dataset.safeBottom = railBottom.toFixed(1);
+  // Where the column could end with no room kept under it: the dock and the
+  // mini player stand on this line (ContextView.vue), so where they sit
+  // never depends on how tall the panel above them is.
+  stack.dataset.columnBottom = layout.safeBottom.toFixed(1);
   stack.dataset.availableHeight = availableHeight.toFixed(1);
   stack.dataset.requiredHeight = naturalHeight.toFixed(1);
   stack.dataset.expandedCount = String(expandedPanels.length);

@@ -101,18 +101,6 @@
     width: 260px;
   }
 
-  #cctv-panel {
-    top: auto;
-    left: 16px;
-    right: 16px;
-    width: auto;
-    bottom: 308px;
-  }
-
-  #cctv-panel.collapsed {
-    width: auto;
-  }
-
   /* Narrow viewports: cap the preview height to keep the panel compact. Cap
      the IMAGE, not the wrap — the wrap is overflow:hidden, so capping it would
      re-crop the very timestamp this is protecting. object-fit: contain then
@@ -120,10 +108,6 @@
   #cctv-frame {
     aspect-ratio: auto;
     height: 120px;
-  }
-
-  .cctv-frame-wrap {
-    min-height: 0;
   }
 
   #scene-panel {
@@ -184,10 +168,6 @@
   }
 
   #right-context-rail #pp-toggles.collapsed .pp-header-row,
-  #right-context-rail #cctv-panel:not(.panel-floating),
-  #right-context-rail #cctv-panel.collapsed:not(.panel-floating),
-  #right-context-rail #street-level-panel:not(.panel-floating),
-  #right-context-rail #street-level-panel.collapsed:not(.panel-floating),
   #right-context-rail #data-panel,
   #right-context-rail #data-panel.collapsed,
   #right-context-rail #sst-panel,
@@ -196,37 +176,29 @@
   #right-context-rail #scene-panel,
   #right-context-rail #utilities-panel.collapsed,
   #right-context-rail #scene-panel.collapsed,
-  #right-context-rail #recent-imagery-panel,
-  #right-context-rail #recent-imagery-panel.collapsed,
-  #right-context-rail #radio-panel,
-  #right-context-rail #radio-panel.collapsed,
   #right-context-rail #global-context-panel,
   #right-context-rail #global-context-panel.collapsed {
     width: 100%;
   }
 
   #left-panel-stack > #ask-panel,
-  #left-panel-stack > #cctv-panel,
   #left-panel-stack > #ultra-panel,
   #left-panel-stack > #social-panel,
   #left-panel-stack > #outbreak-panel,
   #left-panel-stack > #ai-world-panel,
   #left-panel-stack > #distill-panel,
   #left-panel-stack > #abundance-panel,
-  #left-panel-stack > #street-level-panel,
   #left-panel-stack > #global-context-panel,
   #left-panel-stack > #utilities-panel,
   #left-panel-stack > #scene-panel,
   #left-panel-stack > #ask-panel.collapsed,
   #left-panel-stack > #data-panel.collapsed,
-  #left-panel-stack > #cctv-panel.collapsed,
   #left-panel-stack > #ultra-panel.collapsed,
   #left-panel-stack > #social-panel.collapsed,
   #left-panel-stack > #outbreak-panel.collapsed,
   #left-panel-stack > #ai-world-panel.collapsed,
   #left-panel-stack > #distill-panel.collapsed,
   #left-panel-stack > #abundance-panel.collapsed,
-  #left-panel-stack > #street-level-panel.collapsed,
   #left-panel-stack > #global-context-panel.collapsed,
   #left-panel-stack > #utilities-panel.collapsed,
   #left-panel-stack > #scene-panel.collapsed {

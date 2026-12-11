@@ -18,6 +18,7 @@ import {
 } from './cctv/media.js';
 import { sanitizeCctvRangeHeader } from './cctv/range.js';
 import { admitSameSiteKeyless } from './common/same-site.js';
+import { discardBody } from './common/http.js';
 import { PROXY_SIGNALS } from '../../src/localRequestGate.mjs';
 import { createHlsPuller, HlsCapacityError } from './cctv/stream.js';
 import {
@@ -689,11 +690,7 @@ export function cctvProxy({
       });
       const svType = cctvRasterImageType(svResp.headers.get('content-type'));
       if (!svResp.ok || !svType) {
-        try {
-          await svResp.body?.cancel();
-        } catch {
-          /* no-op */
-        }
+        await discardBody(svResp);
         return null;
       }
 
@@ -841,6 +838,10 @@ export function cctvProxy({
     // (Street View, a placeholder or a last good still): no photo is 404, a
     // photo that cannot be fetched is 503.
     const snapshotOnly = url.searchParams.get('snapshotOnly') === '1';
+    // A docked still is labeled live: only a current camera frame may load.
+    // No placeholder, Street View or last good still answers it; anything
+    // else is refused with 503, as a photo-only request is.
+    const liveOnly = url.searchParams.get('liveOnly') === '1';
     const refuseSnapshot = (status) => {
       res.writeHead(status, { 'Cache-Control': 'no-store' });
       res.end();
@@ -856,6 +857,10 @@ export function cctvProxy({
     if (!source) {
       // Unknown id: the query's label, place and pose are never trusted, and
       // nothing upstream (Street View included) is contacted for it.
+      if (liveOnly) {
+        refuseSnapshot(503);
+        return;
+      }
       sendSynthetic(res, {
         cameraId: cameraId || 'camera',
         label: cameraId || 'camera',
@@ -876,7 +881,7 @@ export function cctvProxy({
       !source.snapshotUrl &&
       isPullableHlsUrl(source.url || '');
     const placeholder = (status, message, extra = {}) => {
-      if (snapshotOnly) {
+      if (snapshotOnly || liveOnly) {
         refuseSnapshot(503);
         return;
       }
@@ -949,7 +954,7 @@ export function cctvProxy({
     /** A spent 511 budget or a blocked 511 host serves the last good still. */
     const held = (status, message, retryAfterMs = 0) => {
       const lastGood =
-        budgeted && !snapshotOnly
+        budgeted && !snapshotOnly && !liveOnly
           ? frames.get(cameraId, CCTV_IBI_LAST_GOOD_MAX_MS)
           : null;
       const retry =
@@ -997,7 +1002,8 @@ export function cctvProxy({
       return Number.isFinite(value) ? value : fallback;
     };
     const streetView = async () => {
-      if (snapshotOnly || !active || !streetViewEnabled()) return false;
+      if (snapshotOnly || liveOnly || !active || !streetViewEnabled())
+        return false;
       if (PROXY_SIGNALS.some((name) => req.headers?.[name] !== undefined))
         return false;
       const heading = viewOf('heading', source.headingDeg);
@@ -1839,8 +1845,12 @@ export function cctvProxy({
   };
   return {
     name: 'cctv-proxy',
-    // The catalogue's size once it has been built (open data, no key).
-    api: { readLayerCount: () => cameras.cachedCount?.() ?? null },
+    // The catalogue's size once it has been built (open data, no key); the
+    // layer counts' warm-up builds it once when the cache is empty.
+    api: {
+      readLayerCount: () => cameras.cachedCount?.() ?? null,
+      warmLayerCount: () => cameras.snapshot(),
+    },
     configureServer: (server) => installMiddleware(server, 'server'),
     configurePreviewServer: (server) => installMiddleware(server, 'preview'),
   };

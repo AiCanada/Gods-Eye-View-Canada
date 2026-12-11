@@ -93,7 +93,7 @@ test('cctvRecordsWithinKm lists cameras inside the radius, nearest first', () =>
 });
 
 test('leaving a region releases the old view but keeps the layer on and the catalogue', (t) => {
-  const { images } = installDomFakes(t);
+  const { images, fetched } = installDomFakes(t);
   const viewer = makeViewer(AUSTIN);
   const records = [
     makeRecord('austin-0', AUSTIN),
@@ -109,7 +109,8 @@ test('leaving a region releases the old view but keeps the layer on and the cata
   const planeCanvas = runtime.canvas;
   const frameImage = runtime.image;
   assert.ok(runtime.plane, 'activation built a monitor plane');
-  assert.match(frameImage.src, /\/api\/cctv\/frame\/austin-0/);
+  // The plane fetches its same-origin frame (projection.js loadProjectionImage).
+  assert.ok(fetched.some((url) => /\/api\/cctv\/frame\/austin-0/.test(url)), fetched.join(', '));
   assert.deepEqual(cardIds(host), ['austin-1', 'austin-2']);
   assert.ok(records.every((record) => record.coverageEntities.length === 5));
   // A far camera's viewshed volume, drawn in the layer's own mesh set, so the

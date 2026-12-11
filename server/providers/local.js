@@ -3,7 +3,11 @@ import path from 'node:path';
 import { openAqProxy } from './openAq.js';
 import { airQualityFieldProxy } from './airQualityField.js';
 import { openSkyProxy } from './aircraft/opensky.js';
-import { celestrakProxy, rocketLaunchesProxy } from './space.js';
+import {
+  amateurSatellitesProxy,
+  celestrakProxy,
+  rocketLaunchesProxy,
+} from './space.js';
 import { issTelemetryProxy } from './space/issTelemetry.js';
 import { tomtomProxy } from './traffic.js';
 import { firmsProxy } from './firms.js';
@@ -19,6 +23,7 @@ import { weatherEffectsProxy } from './regional/weather-effects.js';
 import { weatherProxy } from './weather.js';
 import { windProxy } from './wind.js';
 import { cycloneProxy } from './cyclones.js';
+import { airQualityModelProxy } from './regional/air-quality-model.js';
 import { cctvProxy } from './cctv.js';
 import { defaultSourceRoot } from './common/source-root.js';
 import { radioBrowserProxy } from './radio.js';
@@ -74,6 +79,7 @@ import { layerCountsEndpoint } from './common/layerCounts.js';
  * `nominatimStorageDir` binds an owned absolute directory before construction;
  * omitted, the geocoder keeps its durable cache and policy state under
  * `sourceRoot` (`NOMINATIM_CACHE_DIR` for this checkout).
+ * `layerCountWarmup: false` keeps `/api/layer-counts` to cached data only.
  */
 function localProviderPlugins({
   realtime,
@@ -82,13 +88,8 @@ function localProviderPlugins({
   nominatimStorageDir = sourceRoot === defaultSourceRoot
     ? NOMINATIM_CACHE_DIR
     : path.join(sourceRoot, '.gev-cache', 'nominatim'),
+  layerCountWarmup = true,
 } = {}) {
-  if (
-    typeof nominatimStorageDir !== 'string' ||
-    !nominatimStorageDir.trim() ||
-    !path.isAbsolute(nominatimStorageDir)
-  )
-    throw new TypeError('nominatimStorageDir must be an absolute directory');
   // Provider checks apply only after this checkout is bound. A unit test
   // that never binds still uses the keys it set.
   bindLocalIntegrityRoot(sourceRoot);
@@ -102,12 +103,14 @@ function localProviderPlugins({
   });
   const countReaders = {};
   function withCount(layerId, provider) {
-    countReaders[layerId] = provider.api.readLayerCount;
+    const { readLayerCount: read, warmLayerCount: warm } = provider.api;
+    countReaders[layerId] = { read, warm: layerCountWarmup ? warm : undefined };
     return provider;
   }
   return [
     withCount('flights', openSkyProxy()),
     withCount('satellites', celestrakProxy()),
+    amateurSatellitesProxy(),
     issTelemetryProxy(),
     tomtomProxy(),
     withCount('local-firms', firmsProxy()),
@@ -127,6 +130,7 @@ function localProviderPlugins({
     cycloneProxy(),
     openAqProxy(),
     airQualityFieldProxy(),
+    airQualityModelProxy(),
     withCount('cctv', cctvProxy({ sourceRoot })),
     // Home and business security cameras: separate from the public CCTV proxy.
     privateCamerasProxy({ sourceRoot }),
@@ -206,10 +210,6 @@ function localProviderPlugins({
 
 export { localProviderPlugins };
 
-export {
-  CCTV_FRAME_FETCH_TIMEOUT_MS,
-  fetchCctvImageFromUpstream,
-} from './cctv.js';
 export { CCTV_LOAD_CAP_HARD_LIMIT } from './cctv/constants.js';
 export { enabledCctvCountries } from './cctv/catalog.js';
 export { normalizeSourceItem } from './cctv/normalize.js';
@@ -231,42 +231,3 @@ export {
   parseLlmAskRequest,
   resolveLlmProvider,
 } from './llm/ask.js';
-export {
-  createRadioProxyMiddleware,
-  isPublicRadioAddress,
-  normalizeRadioBrowserStation,
-  publicRadioStation,
-  publicRadioHttpsUrl,
-} from './radio.js';
-export { LL2_CACHE_TTL_MS, launchLibraryRequestHeaders } from './space.js';
-export { googlePlacesContextProxy } from './places.js';
-export { googleServerApiKey } from './places.js';
-export { keylessGooglePlacesResponse } from './places.js';
-export { keylessGoogleGeocodeResponse } from './places.js';
-export { validateGeocodeAddress } from './places.js';
-export { geocodeBounds } from './places.js';
-export { adsbLolFallbackAnchor } from './aircraft/opensky.js';
-export { readResponseTextCapped } from './common/http.js';
-export { readResponseJsonCapped } from './common/http.js';
-export { coalesceProxyRequest } from './common/http.js';
-export { requiredFiniteQueryNumber } from './common/query.js';
-export { isOverpassBoundaryQuery } from './overpass/query.js';
-export { simplifyOverpassPayloadBody } from './overpass/geometry.js';
-export { readOverpassDisk } from './overpass/cache.js';
-export { resolveOverpassPreflight } from './overpass/cache.js';
-export { overpassPayloadIsData } from './overpass/transport.js';
-export { fetchOverpassPayload } from './overpass/transport.js';
-export { openAiRealtimeProxy } from './openai.js';
-export { MILITARY_INSTALLATION_ELEMENT_CAP } from './military-installations/constants.js';
-export { quantizeMilitaryInstallationBox } from './military-installations/query.js';
-export { militaryInstallationCacheKey } from './military-installations/query.js';
-export { resolveMilitaryInstallationTier } from './military-installations/cache.js';
-export { migrateMilitaryInstallationEntry } from './military-installations/cache.js';
-export { militaryInstallationDiskFresh } from './military-installations/cache.js';
-export { militaryInstallationDiskPath } from './military-installations/cache.js';
-export { readMilitaryInstallationDisk } from './military-installations/cache.js';
-export { writeMilitaryInstallationDisk } from './military-installations/cache.js';
-export { validMilitaryInstallationBox } from './military-installations/query.js';
-export { militaryInstallationFailureReason } from './military-installations/query.js';
-export { validRegionalPoint } from './regional/query.js';
-export { regionalBriefHasAnySource } from './regional/briefing.js';

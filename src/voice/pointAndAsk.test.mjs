@@ -363,8 +363,14 @@ test('deixis prompt lint: one short rule, and every sentinel it names exists in 
   // Stories entry action and the Space Missions panel kept its own under a
   // 56,500 ceiling; the 2026-11-20 merge measured 57,982, so the ceiling is
   // 58,500.
+  // Upstream raised its own to 57,500 for semantic spotlight
+  // (spotlight_entities, clear_spotlight, analyst_query.spotlight), and to
+  // 61,300 for run_workflow.
+  // Upstream's run_workflow, control_time, filter_flights and spotlight
+  // tools took its own ceiling to 61,300; the 2026-12-11 merge measured
+  // 62,640, so the fork's ceiling is 63,000.
   const size = instructions.length + JSON.stringify(GEV_REALTIME_TOOLS).length;
-  assert.ok(size <= 58_500, `prompt size ${size}`);
+  assert.ok(size <= 63_000, `prompt size ${size}`);
 });
 
 test('after-tool speech allows returned items to answer requested lists and rankings', () => {

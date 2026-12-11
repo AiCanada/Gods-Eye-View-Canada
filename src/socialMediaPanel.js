@@ -1,9 +1,6 @@
 import { formatAskLogEntry, prependOutputLog } from './askOverview.js';
 import { msgl, tl, tln } from './i18n/index.js';
-import {
-  removeOverlayEntry,
-  upsertOverlayEntry,
-} from './overlays/worldOverlay.js';
+import { setOverlayEntries } from './overlays/worldOverlay.js';
 import { closestCityForSearch, selectedPlaceLabel } from './locations.js';
 import { viewerBehind } from './render/cesium/viewers.js';
 import { copyText } from './ui/copyText.js';
@@ -1356,14 +1353,17 @@ export class SocialMediaPanel {
 const SOCIAL_FIX_OVERLAY_SOURCE = 'social-location';
 function labelSocialFix(position, label) {
   try {
-    upsertOverlayEntry(SOCIAL_FIX_OVERLAY_SOURCE, {
-      id: SOCIAL_LOCATION_FIX_ID,
-      position,
-      variant: 'label',
-      title: String(label || ''),
-      accent: '#00d4ff',
-      pinned: true,
-    });
+    // The source holds this one marker, so its list is the marker alone.
+    setOverlayEntries(SOCIAL_FIX_OVERLAY_SOURCE, [
+      {
+        id: SOCIAL_LOCATION_FIX_ID,
+        position,
+        variant: 'label',
+        title: String(label || ''),
+        accent: '#00d4ff',
+        pinned: true,
+      },
+    ]);
   } catch {
     // A host that is not ready yet still shows the dot.
   }
@@ -1409,7 +1409,7 @@ async function clearSocialFix(host) {
   const existing = viewer.entities.getById?.(SOCIAL_LOCATION_FIX_ID);
   if (existing) viewer.entities.remove(existing);
   try {
-    removeOverlayEntry(SOCIAL_FIX_OVERLAY_SOURCE, SOCIAL_LOCATION_FIX_ID);
+    setOverlayEntries(SOCIAL_FIX_OVERLAY_SOURCE, []);
   } catch {
     // Nothing drawn.
   }

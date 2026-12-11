@@ -520,18 +520,87 @@ function markDuplicateStills(entries, hidden, partOf, live) {
 }
 
 /**
+ * Live-pack sources whose camera NAME is the operator's identity for a camera
+ * a pack file also lists under another address (owner rule: the same name in
+ * the same state or province within 1 km is the same camera). Via Lietuva's
+ * live list names each camera by place, road and kilometre; the bundled
+ * international pack lists the same cameras at an Eismoinfo address that now
+ * answers 400, so the live camera takes their place.
+ */
+const NAME_IDENTITY_LIVE_KINDS = new Set(['eismoinfo-public']);
+const NAME_IDENTITY_MAX_M = 1000;
+
+/** The same name, written the same way up to case and spacing. */
+function cameraNameKey(source) {
+  return `${canonicalCountryCode(source.country)}|${String(source.region || '').toUpperCase()}|${String(
+    source.name || '',
+  )
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()}`;
+}
+
+/**
+ * Hide every pack-file entry that a NAME_IDENTITY_LIVE_KINDS live entry names
+ * the same, in the same country and region, within NAME_IDENTITY_MAX_M; the
+ * live entry stays. Distance only guards against two places sharing a name,
+ * never decides on its own that two cameras are one.
+ */
+function markLiveNameDuplicates(entries, hidden, partOf, live) {
+  const named = new Map();
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (
+      hidden[i] ||
+      !live[partOf[i]] ||
+      !NAME_IDENTITY_LIVE_KINDS.has(entry.sourceKind) ||
+      !String(entry.name || '').trim() ||
+      !Number.isFinite(entry.lat) ||
+      !Number.isFinite(entry.lon)
+    )
+      continue;
+    const key = cameraNameKey(entry);
+    const bucket = named.get(key);
+    if (bucket) bucket.push(i);
+    else named.set(key, [i]);
+  }
+  if (!named.size) return 0;
+  let count = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (hidden[i] || live[partOf[i]]) continue;
+    if (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lon)) continue;
+    const bucket = named.get(cameraNameKey(entry));
+    if (!bucket) continue;
+    const same = bucket.some(
+      (j) =>
+        haversineKm(entry.lat, entry.lon, entries[j].lat, entries[j].lon) *
+          1000 <=
+        NAME_IDENTITY_MAX_M,
+    );
+    if (!same) continue;
+    hidden[i] = 1;
+    count += 1;
+  }
+  return count;
+}
+
+/**
  * Merge normalized origins into the catalogue's camera list.
  *
  * - The same id twice: the later entry replaces the earlier one in place.
  * - A Road511 listing camera within 30 m of an Austin open-data camera is
  *   hidden (hideListingDuplicatesOfAustin).
  * - Two entries with the same still: one stays (see markDuplicateStills).
+ * - A pack-file entry a name-identity live pack (Via Lietuva) names the same
+ *   within 1 km: the live one stays (markLiveNameDuplicates).
  *
  * @param {Array<{sources: Array<object>, live?: boolean}>} parts - In priority
  *   order: pack files as listed, CCTV_SOURCES_JSON, then the live packs.
  * @returns {{sources: Array<object>, duplicateIds: number,
  *   austinListingDuplicates: number, duplicateStills: number,
- *   liveStillReplacements: number}}
+ *   liveStillReplacements: number, liveNameReplacements: number}}
  */
 export function mergeCctvSources(parts, { austinDedupeM } = {}) {
   const entries = [];
@@ -558,11 +627,18 @@ export function mergeCctvSources(parts, { austinDedupeM } = {}) {
     hidden,
     austinDedupeM ?? CCTV_AUSTIN_DEDUPE_M,
   );
+  const liveParts = parts.map((part) => Boolean(part.live));
+  const liveNameReplacements = markLiveNameDuplicates(
+    entries,
+    hidden,
+    partOf,
+    liveParts,
+  );
   const { duplicates, liveReplacements } = markDuplicateStills(
     entries,
     hidden,
     partOf,
-    parts.map((part) => Boolean(part.live)),
+    liveParts,
   );
   const sources = [];
   for (let i = 0; i < entries.length; i += 1) {
@@ -574,6 +650,7 @@ export function mergeCctvSources(parts, { austinDedupeM } = {}) {
     austinListingDuplicates,
     duplicateStills: duplicates,
     liveStillReplacements: liveReplacements,
+    liveNameReplacements,
   };
 }
 
@@ -844,6 +921,7 @@ export function createCctvCatalog({
         austinListingDuplicates: merged.austinListingDuplicates,
         duplicateStills: merged.duplicateStills,
         liveStillReplacements: merged.liveStillReplacements,
+        liveNameReplacements: merged.liveNameReplacements,
         withoutPosition,
         buildMs: Math.round(performance.now() - started),
       },
@@ -878,8 +956,10 @@ export function createCctvCatalog({
    * `{generation, sources, byId, grid, countries, total, stats}`. `stats`
    * counts what the build left out: `withoutId`, `otherCountries`,
    * `schoolCameras`, `duplicateIds`, `austinListingDuplicates`,
-   * `duplicateStills` (hidden because another entry shows the same still) and
-   * `liveStillReplacements` (live-pack entries kept over a file duplicate).
+   * `duplicateStills` (hidden because another entry shows the same still),
+   * `liveStillReplacements` (live-pack entries kept over a file duplicate) and
+   * `liveNameReplacements` (file entries a Via Lietuva live camera of the same
+   * name within 1 km replaced).
    *
    * @returns {Promise<object>}
    */

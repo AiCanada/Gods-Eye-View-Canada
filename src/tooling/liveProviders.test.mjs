@@ -1,4 +1,5 @@
 import test from 'node:test';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { promises as fsp } from 'node:fs';
@@ -632,9 +633,16 @@ test('adsbdb proxies built by re-evaluated module copies share one cache and one
   // Vite re-bundles the config on an in-process restart, which evaluates
   // this module again and builds the proxy again: the `?copy=` import is such
   // a fresh evaluation, beside the copy the live entry imports.
-  delete globalThis.__GEV_ADSBDB_CACHE;
+  // The proxy keeps its state in process-shared storage, one entry per cache
+  // file (server/providers/common/process-shared.js).
+  const sharedKey = `adsbdb-cache:${path.join(process.cwd(), '.gev-cache', 'adsbdb.json')}`;
+  const sharedState = () => globalThis.__GEV_PROCESS_SHARED?.[sharedKey];
+  if (globalThis.__GEV_PROCESS_SHARED)
+    delete globalThis.__GEV_PROCESS_SHARED[sharedKey];
+  // A missing file is a first run; an unreadable one is never saved over, so
+  // it would start no flush timer.
   t.mock.method(fsp, 'readFile', async () => {
-    throw Error('no disk cache');
+    throw Object.assign(Error('no disk cache'), { code: 'ENOENT' });
   });
   t.mock.method(fsp, 'writeFile', async () => {});
   let calls = 0;
@@ -660,10 +668,10 @@ test('adsbdb proxies built by re-evaluated module copies share one cache and one
     const restarted = await import(`${href}?copy=restart`);
     assert.notEqual(restarted.adsbdbProxy, providers.adsbdbProxy);
     const first = install(providers.adsbdbProxy());
-    const shared = globalThis.__GEV_ADSBDB_CACHE;
+    const shared = sharedState();
     assert.ok(shared, 'the factory creates the shared state');
     const again = install(restarted.adsbdbProxy());
-    assert.equal(globalThis.__GEV_ADSBDB_CACHE, shared, 'one state object');
+    assert.equal(sharedState(), shared, 'one state object');
     const expected = {
       found: true,
       typeCode: 'B738',
@@ -682,12 +690,13 @@ test('adsbdb proxies built by re-evaluated module copies share one cache and one
       expected,
     );
     assert.equal(calls, 1, 'the restarted proxy serves from the shared cache');
-    assert.equal(globalThis.__GEV_ADSBDB_CACHE, shared);
+    assert.equal(sharedState(), shared);
     assert.equal(shared.flushTimer, timer, 'one flush timer for the process');
-    assert.equal(Object.keys(shared.cache.aircraft).length, 1);
+    assert.equal(shared.cache.aircraft.size, 1);
   } finally {
-    clearInterval(globalThis.__GEV_ADSBDB_CACHE?.flushTimer);
-    delete globalThis.__GEV_ADSBDB_CACHE;
+    clearInterval(sharedState()?.flushTimer);
+    if (globalThis.__GEV_PROCESS_SHARED)
+      delete globalThis.__GEV_PROCESS_SHARED[sharedKey];
   }
 });
 

@@ -29,11 +29,15 @@ import {
   isOwnerDeviceRequest,
   isSharingEnabled,
 } from '../../../src/keySetupCore.mjs';
+import { hasProxySignals } from '../../../src/localRequestGate.mjs';
 
 const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 /**
- * This machine, or the owner's own device through the tailnet mirror (Mirror
+ * A socket from exactly one of these three loopback addresses with no
+ * forwarding header. A reverse proxy on this machine is not the owner, even
+ * one listed in GEV_TRUSTED_PROXY_IPS.
+ * Also the owner's own device through the tailnet mirror (Mirror
  * of PC GEVC on Cell): a request the mirror stamped after Tailscale confirmed
  * the device is signed in as this machine's owner. ChatGPT sign-in still runs
  * on this machine either way; nothing here deletes or removes anything.
@@ -41,7 +45,8 @@ const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
  */
 function isLoopbackRequest(req) {
   return (
-    LOOPBACK_ADDRESSES.has(String(req.socket?.remoteAddress || '')) ||
+    (LOOPBACK_ADDRESSES.has(String(req.socket?.remoteAddress || '')) &&
+      !hasProxySignals(req.headers || {})) ||
     (isOwnerDeviceRequest(req) && !isSharingEnabled(process.env))
   );
 }
@@ -216,21 +221,22 @@ function createRealtimeTokenHandler({
       return;
     }
 
+    if (authMode === 'oauth' && !isLoopbackRequest(req)) {
+      res.statusCode = 403;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          error: 'ChatGPT OAuth voice is available only from this machine',
+        }),
+      );
+      return;
+    }
+
     // Per-IP throttle (GEV_RATELIMIT_OPENAI_PER_MIN). On by default; 0 disables.
     if (!enforceRateLimit(openAiRateLimiter(), req, res)) return;
 
     let bearer;
     if (authMode === 'oauth') {
-      if (!isLoopbackRequest(req)) {
-        res.statusCode = 403;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(
-          JSON.stringify({
-            error: 'ChatGPT OAuth voice is available only from this machine',
-          }),
-        );
-        return;
-      }
       try {
         bearer = resolveOAuthAccessToken();
       } catch (error) {

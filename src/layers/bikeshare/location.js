@@ -128,7 +128,6 @@ export function createLocation({ state: layerState, parts }) {
   function _setBikeshareLocationStateForTest({
     viewer = null,
     enabled = true,
-    overlayHost,
     altitudeGateEnabled = false,
   } = {}) {
     clearTimeout(layerState._cameraDebounceTimer);
@@ -152,12 +151,9 @@ export function createLocation({ state: layerState, parts }) {
     layerState._inFlightStatus = new Map();
     layerState._stationRenderMap = new Map();
     layerState._selectedKey = null;
-    layerState._selectedEntity = null;
     layerState._count = 0;
-    layerState._loading = false;
     layerState._loadingOps = 0;
     layerState._failedCityIds = new Set();
-    layerState._overlayHost = overlayHost || layerState.DEFAULT_OVERLAY_HOST;
   }
 
   /**

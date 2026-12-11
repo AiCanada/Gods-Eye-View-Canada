@@ -20,8 +20,13 @@
 import {
   PRODUCTS,
   boxCentre,
+  boxFromPin,
+  validateBox,
+  tenMetreAllowed,
   boxSideKm,
   rankLatest,
+  siteCloudPct,
+  withinMaxCloud,
 } from '../layers/recentImagery/model.js';
 import {
   displacedLayerResult,
@@ -33,9 +38,25 @@ const LAYER_ID = 'recent-imagery';
 const SEARCH_WAIT_MS = 20_000;
 /** How long to wait for the chosen day's pixels before answering anyway. */
 const DRAPE_WAIT_MS = 8_000;
+/** A bound past the layer's own 3 s wait for cloud over the box. */
+const SITE_CLOUD_WAIT_MS = 5_000;
 const DAY_MS = 86_400_000;
 
 const round = (value) => Math.round(value);
+/** Source groups for each named voice selection. */
+const SOURCE_CHIPS = Object.freeze({
+  s2: { s2: true, hls: false, viirs: false },
+  hls: { s2: false, hls: true, viirs: false },
+  viirs: { s2: false, hls: false, viirs: true },
+  any: { s2: true, hls: true, viirs: true },
+});
+
+const sourceName = (product, fallback) =>
+  !product
+    ? fallback
+    : product.cog
+      ? `${product.sensor} · ${product.resolutionM} m`
+      : product.name;
 /** Identity of a selection box, for telling ours from the operator's. */
 const boxKey = (box) =>
   box
@@ -56,6 +77,7 @@ export function panelOwnershipKey(snapshot) {
     snapshot?.pins?.b?.key ?? null,
     snapshot?.mode ?? null,
     snapshot?.sources ?? null,
+    snapshot?.detail?.auto ?? null,
   ]);
 }
 
@@ -83,7 +105,7 @@ export function imageryDateRange(dateRange, now = Date.now()) {
  * The candidates that satisfy the filters, ranked by the layer's own rule
  * (coverage, then clear sky, then newest).
  * @param {Array<object>} candidates Layer snapshot candidates.
- * @param {{from?: number, to?: number, maxCloudPct?: number|null, truncated?: boolean}} filters
+ * @param {{from?: number, to?: number, maxCloudPct?: number|null, truncated?: boolean, tenMetre?: 'near' | 'prefer'}} filters
  */
 export function selectImagery(
   candidates,
@@ -92,6 +114,7 @@ export function selectImagery(
     to = Infinity,
     maxCloudPct = null,
     truncated = false,
+    tenMetre = 'near',
   } = {},
 ) {
   // Compared as UTC days: an acquisition belongs to the day it was taken.
@@ -101,16 +124,14 @@ export function selectImagery(
   const last = dayOf(to);
   const inRange = (candidate) =>
     (!first || candidate.day >= first) && (!last || candidate.day <= last);
-  const cloudOk = (candidate) =>
-    maxCloudPct === null ||
-    PRODUCTS[candidate.product]?.overview ||
-    (candidate.cloud && candidate.cloud.max <= maxCloudPct);
+  const cloudOk = (candidate) => withinMaxCloud(candidate, maxCloudPct);
   const eligible = (candidates || []).filter(
     (c) => c.availability !== 'empty' && inRange(c) && cloudOk(c),
   );
   const ranked = rankLatest(eligible, {
     maxCloud: maxCloudPct ?? undefined,
     truncated,
+    tenMetre,
   });
   return { eligible, best: ranked.candidate, reason: ranked.reason };
 }
@@ -246,6 +267,32 @@ export async function findImagery(
           { cancelled: true, ...(areaName ? { area: areaName } : {}) },
         );
   try {
+    const sources = Object.hasOwn(SOURCE_CHIPS, args.source)
+      ? SOURCE_CHIPS[args.source]
+      : null;
+    const proposed = box?.pin
+      ? boxFromPin(box.pin.lon, box.pin.lat)
+      : (box ?? layer.viewBox(viewer));
+    const effective = sources ?? layer.getSnapshot().sources;
+    if (!effective.s2 && !effective.hls && !effective.viirs)
+      return fail(
+        'SOURCES_OFF',
+        'Every Recent Imagery source is off. Pick a detail level on its row, or name a source.',
+      );
+    if (
+      effective.s2 &&
+      !effective.hls &&
+      !effective.viirs &&
+      proposed &&
+      validateBox(proposed).ok &&
+      !tenMetreAllowed(proposed)
+    ) {
+      return fail(
+        'TEN_METRE_TOO_LARGE',
+        '10 m imagery needs an area up to 200 km across. Zoom in or pick a smaller area.',
+        areaName ? { area: areaName } : {},
+      );
+    }
     if (!dataManager.isEnabled?.(LAYER_ID)) {
       const enabled = await enableLayer(true);
       if (offWatch.requested()) return displaced();
@@ -260,32 +307,34 @@ export async function findImagery(
         );
     }
 
-    const sources =
-      args.source === 'hls'
-        ? { hls: true, viirs: false }
-        : args.source === 'viirs'
-          ? { hls: false, viirs: true }
-          : args.source === 'any'
-            ? { hls: true, viirs: true }
-            : { hls: true };
     // The operator's own settings, put back if the box is refused.
     const before = layer.getSnapshot();
-    layer.setSources(sources);
+    const choose = () =>
+      box?.pin
+        ? layer.boxFromPinAt(box.pin.lon, box.pin.lat)
+        : box
+          ? layer.setBox(box)
+          : layer.useCurrentView(viewer);
+    const refused = () =>
+      fail(
+        'BOX_REFUSED',
+        (layer.getSnapshot().boxError || 'That area cannot be searched.') +
+          '. Zoom in or pick a smaller area.',
+        areaName ? { area: areaName } : {},
+      );
+    if (!proposed || !validateBox(proposed).ok) {
+      choose();
+      return refused();
+    }
+    if (sources) layer.setSources(sources);
     layer.setMode?.('image');
-
-    const accepted = box?.pin
-      ? layer.boxFromPinAt(box.pin.lon, box.pin.lat)
-      : box
-        ? layer.setBox(box)
-        : layer.useCurrentView(viewer);
-    if (!accepted) {
-      const reason =
-        layer.getSnapshot().boxError || 'That area cannot be searched.';
-      if (before?.sources) layer.setSources(before.sources);
-      if (before?.mode) layer.setMode?.(before.mode);
-      return fail('BOX_REFUSED', `${reason}. Zoom in or pick a smaller area.`, {
-        ...(areaName ? { area: areaName } : {}),
-      });
+    if (!choose()) {
+      if (sources) {
+        if (before.detail?.auto) layer.setParams({ detail: 'auto' });
+        else layer.setSources(before.sources);
+      }
+      if (before.mode) layer.setMode?.(before.mode);
+      return refused();
     }
 
     // This request owns the panel state it just set. The operator can take
@@ -322,11 +371,29 @@ export async function findImagery(
       );
     if (snapshot.error && !snapshot.candidates.length)
       return fail('CATALOG_UNAVAILABLE', snapshot.error);
+    // 10 m days are picked by the cloud over the box, as START HERE picks
+    // them: wait while it is measured (the layer ends that wait in 3 s).
+    if (snapshot.siteWaiting) {
+      const measured = await waitFor(
+        layer,
+        (snap) => !snap.siteWaiting || !isOurs(snap),
+        { timeoutMs: SITE_CLOUD_WAIT_MS, isCurrent: current },
+      );
+      if (measured === 'cancelled')
+        return fail('CANCELLED', 'This request was superseded.', {
+          cancelled: true,
+        });
+      snapshot = layer.getSnapshot();
+      if (!isOurs(snapshot)) return displaced();
+    }
 
-    const { eligible, best } = selectImagery(snapshot.candidates, {
+    // Voice keeps to the catalog window: the panel's older clear days stay out.
+    const inWindow = snapshot.candidates.filter((c) => !c.older);
+    const { eligible, best } = selectImagery(inWindow, {
       ...(range || {}),
       maxCloudPct,
       truncated: snapshot.notes?.some((note) => /truncated/i.test(note)),
+      tenMetre: snapshot.detail?.prefer10m ? 'prefer' : 'near',
     });
     const windowNote = 'the catalog covers the last 30 days';
     if (!best) {
@@ -334,7 +401,7 @@ export async function findImagery(
         ok: true,
         action: 'find_imagery',
         count: 0,
-        total: snapshot.candidates.length,
+        total: inWindow.length,
         shown: null,
         say: `No imagery matches${maxCloudPct !== null ? ` under ${maxCloudPct}% cloud` : ''} — ${windowNote}.`,
         display: { window: windowNote },
@@ -373,7 +440,12 @@ export async function findImagery(
     if (!pinIsOurs(snapshot)) return displaced();
     const onMap = snapshot.shown?.a === best.key;
     const product = PRODUCTS[best.product];
-    const cloudPct = best.cloud ? round(best.cloud.max) : null;
+    const source = sourceName(product, best.product);
+    // The figure the day was picked by: cloud over the box once measured.
+    const site = siteCloudPct(best);
+    const cloudPct =
+      site !== null ? round(site) : best.cloud ? round(best.cloud.max) : null;
+    const cloudWords = site !== null ? '% cloud here' : '% cloud';
     // The catalog stops at its record cap; say so rather than imply it is all.
     const capped = snapshot.notes?.find((note) => /truncated/i.test(note));
     const date = best.timeRange?.start || best.day;
@@ -381,16 +453,16 @@ export async function findImagery(
       ok: true,
       action: 'find_imagery',
       count: eligible.length,
-      total: snapshot.candidates.length,
+      total: inWindow.length,
       shown: {
         date: best.day,
-        source: product?.name || best.product,
+        source,
         resolutionM: product?.resolutionM ?? null,
         cloudPct,
         onMap,
       },
       ...(areaName ? { area: areaName } : {}),
-      say: `${product?.name || best.product} from ${best.day}${cloudPct !== null ? `, ${cloudPct}% cloud` : ''}${onMap ? '' : ' — still loading'}`,
+      say: `${source} from ${best.day}${cloudPct !== null ? `, ${cloudPct}${cloudWords}` : ''}${onMap ? '' : ' — still loading'}`,
       display: {
         acquired: date,
         window: windowNote,

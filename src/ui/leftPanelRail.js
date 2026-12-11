@@ -14,6 +14,8 @@ import {
   isAttributionObstacle,
   readPanelStackingRank,
   restorePanelScroll,
+  preferredFirst,
+  visibleObstacles,
 } from './panelRailGeometry.js';
 import { settleSideAccordion } from './panelAccordion.js';
 
@@ -85,15 +87,18 @@ export function layoutLeftPanelRail({
   // Keep this desktop lane engine from fighting those dedicated rules.
   const isMobile = windowRef.matchMedia('(max-width: 720px)').matches;
   if (isMobile) {
-    stack.classList.remove('layout-focus');
-    stack.classList.remove('layout-tail');
-    stack.classList.remove('layout-overlap');
+    // toggle(…, false) writes only on a change; remove() rewrites the class
+    // every time, and the controller lays the rail out again on any class
+    // write in it, so it would run on every frame.
+    stack.classList.toggle('layout-focus', false);
+    stack.classList.toggle('layout-tail', false);
+    stack.classList.toggle('layout-overlap', false);
     stack.style.removeProperty('--left-stack-safe-top');
     stack.style.removeProperty('--left-stack-safe-bottom');
     stack.style.removeProperty('--left-stack-centered-height');
     stack.style.removeProperty('--panel-rail-offset');
     stack.style.removeProperty('--panel-rail-lift');
-    stack.classList.remove('layout-exclusive');
+    stack.classList.toggle('layout-exclusive', false);
     stack.dataset.layoutMode = 'mobile';
     settleSideAccordion({ panels, enabled: false, onCollapse });
     for (const panel of panels) {
@@ -115,8 +120,10 @@ export function layoutLeftPanelRail({
     documentRef,
     onCollapse,
   });
+  // Several boxes stay open at once (owner rulings 2026-09-27 and
+  // 2026-10-06): upstream's exclusive presentation is off on this rail.
   const exclusive = false;
-  stack.classList.remove('layout-exclusive');
+  stack.classList.toggle('layout-exclusive', false);
   const laidOutPanels = panels.filter(
     (panel) => !exclusive || !panel.classList.contains('collapsed'),
   );
@@ -134,23 +141,11 @@ export function layoutLeftPanelRail({
   const attributionObstacles = [];
   const inLane = [];
 
-  for (const obstacle of obstacles) {
-    if (stack.contains(obstacle)) continue;
-    let hiddenByAncestor = false;
-    for (let element = obstacle; element; element = element.parentElement) {
-      const style = getComputedStyle(element);
-      if (
-        style.display === 'none' ||
-        style.visibility === 'hidden' ||
-        Number(style.opacity) === 0
-      ) {
-        hiddenByAncestor = true;
-        break;
-      }
-    }
-    if (hiddenByAncestor) continue;
-    const rect = obstacle.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
+  for (const { element: obstacle, rect } of visibleObstacles(
+    obstacles,
+    stack,
+    getComputedStyle,
+  )) {
     // The centered controls can enter the stack's transparent outer gutter.
     // Only constrain the lane if they reach an expanded panel itself, whose
     // actual bounds also include the edge-rail offset.
@@ -230,14 +225,10 @@ export function layoutLeftPanelRail({
   // user's newest disclosure. Measure and allocate that explicitly opened
   // panel first so an older expanded sibling yields when the corridor cannot
   // usefully present both (for example Map Stack followed by Scenes).
-  const expandedPanels = preferredExpandedPanel
-    ? [
-        preferredExpandedPanel,
-        ...expandedPanelsInDomOrder.filter(
-          (panel) => panel !== preferredExpandedPanel,
-        ),
-      ]
-    : expandedPanelsInDomOrder;
+  const expandedPanels = preferredFirst(
+    expandedPanelsInDomOrder,
+    preferredExpandedPanel,
+  );
   // Where the operator had scrolled to, before any height is taken away:
   // without the allocated height a box stops overflowing and the browser
   // puts its scroller back to the top, which no later measurement can undo.
@@ -287,7 +278,6 @@ export function layoutLeftPanelRail({
   const centeredTailTop = viewportMidpoint - tailRequiredHeight * 0.5;
   const tailLayoutTop = Math.min(centeredTailTop, safeTop);
   const tailLayoutBottom = tailLayoutTop + tailRequiredHeight;
-  const tailAvailableHeight = Math.max(0, obstacleSafeBottom - obstacleSafeTop);
   const tailTolerance = wasTail ? stabilityBand : -stabilityBand;
   // Data Layers has a scrollable list and a fixed footer. Give it the full
   // desktop lane while short control panels keep their natural height.
@@ -452,24 +442,7 @@ export function layoutLeftPanelRail({
         : 'normal';
   stack.dataset.safeTopPct = topPct.toFixed(2);
   stack.dataset.safeBottomPct = (100 - bottomPct).toFixed(2);
-  stack.dataset.availableHeightPct = (
-    (availableHeight / viewportHeight) *
-    100
-  ).toFixed(2);
-  stack.dataset.requiredHeightPct = (
-    (requiredHeight / viewportHeight) *
-    100
-  ).toFixed(2);
-  stack.dataset.tailAvailableHeightPct = (
-    (tailAvailableHeight / viewportHeight) *
-    100
-  ).toFixed(2);
   stack.dataset.expandedCount = String(expandedPanels.length);
-
-  // Cockpit Display/Radio live in the opposite margin and no longer borrow
-  // this corridor: the left accordion's top is solved against left-lane
-  // obstacles, which put the strip straight through the briefing card.
-  // CockpitView.syncSignalLayout() owns `--cockpit-utility-top` instead.
 
   // Collapsed siblings stay visible and reachable in every mode (owner
   // ruling, 2026-09-27), so none is hidden from assistive technology either.

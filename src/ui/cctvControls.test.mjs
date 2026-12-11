@@ -124,40 +124,32 @@ test('the area chip names the loaded area, its cap and the cameras held back', (
   assert.equal(chip.dataset.over, 'false');
 });
 
-test('NEAREST stays usable with the layer on and no cameras loaded; PREV, NEXT, FOCUS and the list need cameras', (t) => {
+test('the camera tools need the layer on, not loaded cameras', (t) => {
   const { controls } = fixture(t);
   controls.actions.setPanelCollapsed = () => {};
-  // The picker asks what has focus; nothing does here.
   const prior = globalThis.document;
   globalThis.document = { activeElement: null, hidden: false };
   t.after(() => {
     globalThis.document = prior;
   });
-  controls._cctvSelect = {};
-  // The panel view draws NEAREST, PREV, NEXT and FOCUS from what this
-  // publishes (src/ui/views/panels/CctvPanel.vue), and the list from the
-  // picker.
-  const buttons = () => {
-    const { nearestDisabled, navDisabled, focusDisabled } = controls.store.view;
-    return [nearestDisabled, navDisabled, navDisabled, focusDisabled];
-  };
-
-  // An empty area: NEAREST is how the panel re-centres it on the view.
+  // Upstream retired the CCTV panel with its NEAREST, PREV, NEXT and FOCUS
+  // buttons and camera list (the eighteenth upstream merge, 2026-12-11):
+  // Context's camera tools took its place, and NEAREST in an empty area lives
+  // on in control_cctv (src/data/cctvAreaSwap.test.mjs). Like NEAREST, the
+  // tools stay usable in an empty area while the layer is on.
+  const disabled = () => controls.store.view.toggleDisabled;
   controls._renderCctvState({ enabled: true, cameras: [] });
-  assert.deepEqual(buttons(), [false, true, true, true]);
-  assert.equal(controls.store.picker.disabled, true);
+  assert.equal(disabled(), false);
 
   controls._renderCctvState({
     enabled: true,
     cameras: [{ id: 'a', city: 'Test', name: 'A' }],
     activeCameraId: 'a',
   });
-  assert.deepEqual(buttons(), [false, false, false, false]);
-  assert.equal(controls.store.picker.disabled, false);
+  assert.equal(disabled(), false);
 
   controls._renderCctvState({ enabled: false, cameras: [] });
-  assert.deepEqual(buttons(), [true, true, true, true]);
-  assert.equal(controls.store.picker.disabled, true);
+  assert.equal(disabled(), true);
 });
 
 test('a camera frame settles once decoded, and a stale decode cannot land', async (t) => {
@@ -240,33 +232,19 @@ test('destroy invalidates image callbacks and releases each subscription once', 
   assert.equal(requests.length, 1);
 });
 
-test('disposing during camera enable prevents the delayed focus and future clicks', async () => {
+test('disposing stops the camera tools listening', () => {
   const button = new EventTarget();
-  let resolveEnable;
-  let enables = 0;
-  let focuses = 0;
+  const params = [];
   const controls = new CctvControls({
-    elements: { _cctvPanel: {}, _cctvNextBtn: button },
+    elements: { _cctvPanel: {}, _cctvAutoHopBtn: button },
     cctv: {},
     actions: {
       isEnabled: () => true,
-      syncViewport() {},
-      toggleEnabled() {
-        enables++;
-        return new Promise((resolve) => {
-          resolveEnable = resolve;
-        });
-      },
-      runExplicitFocus() {
-        focuses++;
-      },
+      setParams: (next) => params.push(next),
     },
   });
   button.dispatchEvent(new Event('click'));
   controls.destroy();
-  resolveEnable(true);
-  await new Promise((resolve) => setImmediate(resolve));
   button.dispatchEvent(new Event('click'));
-  assert.equal(enables, 1);
-  assert.equal(focuses, 0);
+  assert.deepEqual(params, [{ autoHop: true }]);
 });

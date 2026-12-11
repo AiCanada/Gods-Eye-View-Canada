@@ -4,7 +4,6 @@ import { createRendering } from './rendering.js';
 import { createIcons } from './icons.js';
 import { createMotion } from './motion.js';
 import { createTracking } from './tracking.js';
-import { createController } from './controller.js';
 import { createIngestion } from './ingestion.js';
 import { createLifecycle } from './lifecycle.js';
 import { createTesting } from './testing.js';
@@ -16,6 +15,8 @@ import {
 } from '../../time/snapshotTimeline.js';
 import { worldClock } from '../../time/worldClock.js';
 import { createLocationSwitch } from './locationSwitch.js';
+import { createTimelineRecords } from '../../data/timelineRecord.js';
+import { followsClock, writeTimelineState } from './policy.js';
 /** Compose one military-flight layer with application-owned scene services. */
 export function createMilitaryFlightLayer({
   source,
@@ -30,11 +31,17 @@ export function createMilitaryFlightLayer({
   parts.icons = createIcons(context);
   parts.motion = createMotion(context);
   parts.tracking = createTracking(context);
-  parts.controller = createController(context);
   parts.lifecycle = createLifecycle(context);
   parts.testing = createTesting(context);
   parts.queries = createQueries(context);
   parts.clockFollow = createClockFollow(context);
+  parts.timelineRecords = createTimelineRecords({
+    state: flightState,
+    parts,
+    followsClock: () => followsClock(flightState),
+    write: writeTimelineState,
+    ground: services.groundFloor,
+  });
   parts.locationSwitch = createLocationSwitch(context);
   const applySnapshot = createMilitarySnapshotRenderer({
     flightState,
@@ -47,6 +54,7 @@ export function createMilitaryFlightLayer({
     motion: parts.motion,
     icons: parts.icons,
     queries: parts.queries,
+    timelineRecords: parts.timelineRecords,
     locationSwitch: parts.locationSwitch,
   });
   parts.ingestion = createIngestion({
@@ -77,8 +85,8 @@ export function createMilitaryFlightLayer({
     id: 'military',
     clock: worldClock,
     source: () => flightState.feed._source,
-    load: (atMs, { signal, replace }) =>
-      parts.ingestion.methods.loadAt(atMs, { signal, replace }),
+    load: (atMs, { signal, replace, applying }) =>
+      parts.ingestion.methods.loadAt(atMs, { signal, replace, applying }),
     clear: () => parts.clockFollow.clear(),
     resumeLive: () => parts.ingestion.methods.resumeLive(flightState._viewer),
   });

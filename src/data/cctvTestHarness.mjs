@@ -102,14 +102,19 @@ export function installDomFakes(t, { fetch: handler = null } = {}) {
     globalThis.document = originals.document;
     globalThis.Image = originals.Image;
   });
+  // Every URL the layer fetched, in order: the monitor plane fetches its
+  // same-origin frames (projection loadProjectionImage) instead of setting an
+  // image's src.
+  const fetched = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
+    fetched.push(String(url));
     const response = handler
       ? await handler(String(url), init || {})
       : undefined;
     if (response === undefined) throw new Error('this test has no network');
     return response;
   });
-  return { images };
+  return { images, fetched };
 }
 
 export function jsonResponse(body, status = 200) {
@@ -260,8 +265,12 @@ export const cardIds = (host) =>
     .map((entry) => entry.id)
     .sort();
 
-/** Viewer `heightM` above `at`; cameras spread across the screen by longitude. */
-export function makeViewer(at, heightM = 4_000) {
+/**
+ * Viewer `heightM` above `at`; cameras spread across the screen by longitude.
+ * The default is street zoom: ambient map cards show only at or below 2 km
+ * (CCTV_AMBIENT_CARD_FADE_END_M, upstream ec59f80b9).
+ */
+export function makeViewer(at, heightM = 1_500) {
   const canvas = { clientWidth: 1200, clientHeight: 800 };
   const viewer = {
     isDestroyed: () => false,
@@ -307,7 +316,7 @@ export function makeViewer(at, heightM = 4_000) {
  * field of view keeps the test cameras (up to some 4 km east or west) on
  * screen for the view pass, which projects them from this pose.
  */
-export function moveViewer(viewer, { lat, lon }, heightM = 4_000) {
+export function moveViewer(viewer, { lat, lon }, heightM = 1_500) {
   viewer.lookAt = { lat, lon };
   const eye = Cesium.Cartesian3.fromDegrees(lon, lat, heightM);
   const enu = Cesium.Transforms.eastNorthUpToFixedFrame(eye);

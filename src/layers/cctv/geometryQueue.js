@@ -1,4 +1,6 @@
+import { greatCircleKm } from '../../geoDistance.js';
 import { followedOf } from '../../data/followed.js';
+import { allowsCctvFramePrefetch } from '../../data/cctvCards.js';
 import {
   CCTV_AREA_LOAD_CAP,
   GEO_PROGRESS_NOTIFY_INTERVAL_MS,
@@ -39,6 +41,35 @@ export function createGeometryQueue({
       layerState._geoLoadTotal = 0;
       layerState._geoLoadDone = 0;
     }
+  }
+
+  /**
+   * Whether the viewer is at or below the regional/metro CCTV prefetch ceiling.
+   * Above this height, bulk geometry loading is skipped so orbital/continental
+   * views never queue hundreds of cameras or show `LOADING FRAMES X/Y`.
+   */
+  function withinPrefetchAltitude() {
+    return allowsCctvFramePrefetch(parts.model.eyePose?.()?.height);
+  }
+
+  /**
+   * Stops any queued background geometry work and clears stale loading
+   * counters when the camera climbs above the regional/metro ceiling.
+   * Notifies listeners if loading progress was visible so the `LOADING FRAMES`
+   * HUD chip hides immediately instead of sticking mid-count.
+   */
+  function cancelAboveAltitudeCeiling() {
+    const hadLoading =
+      Boolean(layerState._geoLoading) || (layerState._geoLoadTotal || 0) > 0;
+    const hadWork =
+      hadLoading ||
+      (layerState._geoQueue?.length || 0) > 0 ||
+      Boolean(layerState._geoQueueTimer) ||
+      Boolean(layerState._viewGeometryRetryTimer);
+    if (!hadWork) return false;
+    stopGeometryLoadQueue(true);
+    if (hadLoading) parts.presentation?.notifyListeners?.();
+    return true;
   }
 
   /**
@@ -207,6 +238,10 @@ export function createGeometryQueue({
       stopGeometryLoadQueue();
       return;
     }
+    if (!withinPrefetchAltitude()) {
+      cancelAboveAltitudeCeiling();
+      return;
+    }
     // Active-camera-first is re-established every batch because the operator
     // can select a new camera while a long catalog drain is in flight.
     prioritizeActiveCctvGeometryRecord(
@@ -281,6 +316,10 @@ export function createGeometryQueue({
    */
 
   function enqueueGeometryRefresh(records) {
+    if (!withinPrefetchAltitude()) {
+      cancelAboveAltitudeCeiling();
+      return;
+    }
     for (const record of records) {
       if (!layerState._geoQueueSet.has(record)) {
         layerState._geoQueueSet.add(record);
@@ -316,6 +355,9 @@ export function createGeometryQueue({
     center = null,
     { restartProgress = false } = {},
   ) {
+    // Above the regional/metro ceiling nothing is queued (upstream #2277); a
+    // move below it queues the cameras in view (enqueueViewGeometry).
+    if (!withinPrefetchAltitude()) return 0;
     const regime = parts.ground.currentSurfaceRegime();
     const pending = [];
     for (const record of Array.isArray(records) ? records : []) {
@@ -339,11 +381,9 @@ export function createGeometryQueue({
     const ordered = pending
       .map((record) => ({
         record,
-        distKm: parts.model.haversineKm(
-          refLat,
-          refLon,
-          record.camera.lat,
-          record.camera.lon,
+        distKm: greatCircleKm(
+          { lat: refLat, lon: refLon },
+          { lat: record.camera.lat, lon: record.camera.lon },
         ),
       }))
       .sort((a, b) => a.distKm - b.distKm)
@@ -430,6 +470,7 @@ export function createGeometryQueue({
    */
   function scheduleViewGeometryRetry() {
     if (!layerState._enabled || layerState._viewGeometryRetryTimer) return;
+    if (!withinPrefetchAltitude()) return;
     const { key } = viewAttemptKey();
     const active = parts.selection.getActiveRecord();
     let due = Infinity;
@@ -471,6 +512,10 @@ export function createGeometryQueue({
 
   function enqueueViewGeometry() {
     if (!layerState._enabled) return;
+    if (!withinPrefetchAltitude()) {
+      cancelAboveAltitudeCeiling();
+      return;
+    }
     const { key, tilesReady } = viewAttemptKey();
     const active = parts.selection.getActiveRecord();
     const pending = [];

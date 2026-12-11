@@ -1,3 +1,4 @@
+import { clamp } from '../../geo/vector.js';
 import { fromDegrees } from '../../geo/ellipsoid.js';
 import { viewshedColors, cameraHue } from '../../data/cctvViewshed.js';
 import { cctvHueIndexFromId } from './model.js';
@@ -229,11 +230,17 @@ export function createArea({ state: layerState, services, parts, source }) {
    * colours, registered in `_recordById`. The caller places it in `_records`.
    * Coverage entities and the projection runtime stay lazy.
    * @param {Object} camera - Calibrated camera (prepareCameras).
-   * @param {{ellipsoid:number, source:string}|null} [groundPrior]
+   * @param {{ellipsoid:number, source:string}|null} [batchPrior] - From the
+   *   Re:Earth batch (boundedGroundPriors).
    * @returns {Object} The record.
    */
 
-  function createCameraRecord(camera, groundPrior = null) {
+  function createCameraRecord(camera, batchPrior = null) {
+    // The ellipsoidal ground prior: the camera's shipped (precomputed) height
+    // until a globe stack asks for it, else the batch's (null while it is
+    // still in flight; resolveGroundPriors never asks for a shipped one).
+    const groundPrior =
+      parts.ground.shippedGroundPrior(camera) || batchPrior || null;
     // Cheap first-pass altitude from the ellipsoidal prior (catalog value only
     // as the pre-prior fallback) — the staggered geometry queue refines with
     // sampled heights after enable, so building records never raycasts the
@@ -254,8 +261,8 @@ export function createArea({ state: layerState, services, parts, source }) {
       coverageEntities: [],
       projection: null,
       // Task 5 (height-datum fix): regime-aware ground resolution state.
-      //   groundPrior     — { ellipsoid, source } from the Re:Earth batch
-      //     (null until a late batch lands). The prior applies in EVERY
+      //   groundPrior     — { ellipsoid, source }: shipped (precomputed), or
+      //     from the Re:Earth batch (null until a late batch lands). The prior applies in EVERY
       //     regime and is the terrain-globe resolution outright.
       //   groundResolved  — PER-REGIME one-shot latch (regime key →
       //     boolean): true once this record's resolution completed for that
@@ -503,7 +510,7 @@ export function createArea({ state: layerState, services, parts, source }) {
    */
 
   function normalizeArea(area, point, loadedCount, generation) {
-    const { clamp, safeNumber } = parts.model;
+    const { safeNumber } = parts.model;
     const raw = area && typeof area === 'object' ? area : {};
     const radiusKm = clamp(
       safeNumber(raw.radiusKm, CCTV_AREA_RADIUS_KM),

@@ -6,14 +6,25 @@
 // hook runs first, so FOCUS can return to it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DataLayerManager } from './manager.js';
-import aisLiveVesselsLayer, { _setVesselStateForTest } from './aisLiveVessels.js';
+import { DataLayerManager } from '../testSupport/dataLayerManager.mjs';
+import aisLiveVesselsLayer from './aisLiveVessels.js';
 import militaryInstallationsLayer from './militaryInstallations.js';
-import militaryAwarenessLayer from './militaryAwareness.js';
+import { createApplicationAwareness } from '../app/layers/militaryAwareness.js';
 import flightsLayer from './flights.js';
 import militaryFlightsLayer from './militaryFlights.js';
 import { getContextStore, registerEntityContext, selectEntityContext } from './contextStore.js';
 import { bindFakeDraw } from '../testSupport/fakeDrawPort.mjs';
+
+const { _setVesselStateForTest } = aisLiveVesselsLayer.testing;
+
+// Upstream retired the src/data/militaryAwareness.js facade: build the layer
+// from the same source layers it used.
+const militaryAwarenessLayer = createApplicationAwareness({
+  flights: flightsLayer,
+  military: militaryFlightsLayer,
+  vessels: aisLiveVesselsLayer,
+  installations: militaryInstallationsLayer,
+});
 
 const FROM = { key: 'CA-ON', region: 'CA-ON', country: 'CA', lat: 43.65, lon: -79.38 };
 const TO = { key: 'CA-QC', region: 'CA-QC', country: 'CA', lat: 45.5, lon: -73.57 };

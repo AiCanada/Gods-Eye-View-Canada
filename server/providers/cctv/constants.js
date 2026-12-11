@@ -444,6 +444,67 @@ export const HOUSTON_BOX = {
   east: -94.6,
 };
 
+/**
+ * Via Lietuva / Eismoinfo (Lithuania): the camera table and the VKR layer that
+ * places each camera (WGS84 `[latitude, longitude]` without `lks=true`; the
+ * table's own x/y are LKS-94 metres). Off unless CCTV_LITHUANIA_ENABLED=1.
+ */
+export const LITHUANIA_CAMERAS_URL =
+  'https://eismoinfo.lt/eismoinfo-backend/camera-info-table';
+export const LITHUANIA_LOCATIONS_URL =
+  'https://eismoinfo.lt/eismoinfo-backend/layer-static-features/VKR';
+export const LITHUANIA_MAX_CATALOG_BYTES = 4 * 1024 * 1024;
+/** The one still endpoint a Lithuania camera is registered under. */
+export const LITHUANIA_FRAME_PATH =
+  '/eismoinfo-backend/image-provider/camera/last';
+export const LITHUANIA_BOX = {
+  south: 53.8,
+  north: 56.5,
+  west: 20.8,
+  east: 26.9,
+};
+
+/**
+ * Icelandic Road and Coastal Administration (Vegagerðin, IRCA) road cameras:
+ * one keyless JSON list (about 500 camera views at roughly 170 stations).
+ */
+export const ICELAND_CAMERAS_URL =
+  'https://gagnaveita.vegagerdin.is/api/vefmyndavelar2014_1';
+/** The only directory Iceland camera frames may come from. */
+export const ICELAND_IMAGE_ORIGIN =
+  'https://www.vegagerdin.is/vgdata/vefmyndavelar/';
+/** Byte ceiling for the Iceland catalog read (~150 KB observed 2026-11-06). */
+export const ICELAND_MAX_CATALOG_BYTES = 2 * 1024 * 1024;
+/** The feed has no elevation: a flat prior the client's ground snap corrects. */
+export const ICELAND_GROUND_ELEVATION_M = 60;
+export const ICELAND_BOX = {
+  south: 63.2,
+  north: 66.7,
+  west: -24.7,
+  east: -13.3,
+};
+
+/** Freeway Bureau (MOTC) CCTV table in the MOTC 2.0 XML standard (keyless,
+ * refreshed daily, ~1,800 cameras). */
+export const TAIWAN_FREEWAY_CCTV_URL =
+  'https://tisvcloud.freeway.gov.tw/history/motc20/CCTV.xml';
+/** Highway Bureau provincial-road CCTV table (keyless, ~2,400 cameras). */
+export const TAIWAN_HIGHWAY_CCTV_URL =
+  'https://cctv-maintain.thb.gov.tw/opendataCCTVs.xml';
+/** Each table is about 1.2 to 1.8 MB. */
+export const TAIWAN_MAX_CATALOG_BYTES = 6 * 1024 * 1024;
+/** The Highway Bureau's eight MJPEG camera servers. */
+export const TAIWAN_HIGHWAY_IMAGE_ORIGINS = Object.freeze(
+  [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `https://cctv-ss0${n}.thb.gov.tw/`),
+);
+/** Taiwan's main island with slack for the coast. */
+export const TAIWAN_BOX = {
+  south: 21.8,
+  north: 25.4,
+  west: 119.9,
+  east: 122.1,
+};
+
 /** The directory the Autostrada del Brennero (A22) webcam stills live in
  * (`km<N>.jpg`). The fork's international pack already holds the motorway's
  * 13 cameras, so upstream's live A22 loader (#956) is left out; the frame

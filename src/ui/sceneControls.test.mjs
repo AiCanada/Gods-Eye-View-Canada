@@ -582,6 +582,11 @@ test('inline shot names save on Enter, cancel on Escape, and reject blank names'
       const input = label.children[0];
       assertSameNode(document.activeElement, input);
       input.value = value;
+      // God's Eye View Canada: the Scene panel sits in Context's rail, whose
+      // capture-phase key handler (a Vue listener) stamps the event first, and
+      // Vue skips a listener attached in that same millisecond. A real key
+      // press comes later than that; so does this one.
+      await new Promise((resolve) => setTimeout(resolve, 2));
       input.dispatchEvent(key(commitKey));
       input.dispatchEvent(new Event('blur'));
       await nextTick();

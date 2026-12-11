@@ -1,3 +1,5 @@
+import { clamp } from '../../geo/vector.js';
+import { normalizeHeading } from '../../data/headingDegrees.js';
 import {
   CCTV_AREA_RADIUS_KM,
   PRIVATE_FRAME_PATH,
@@ -23,9 +25,8 @@ import {
  * @param {{model?:string, manufacturer?:string, explicitFov?:boolean}} hardware
  *   - Hardware model/manufacturer from a source or seed, and whether that
  *   source or seed stated its own `fovDeg`.
- * @param {(v:number,min:number,max:number)=>number} clamp - Pose clamp helper.
  */
-function applyModelEnrichment(camera, hardware, clamp) {
+function applyModelEnrichment(camera, hardware) {
   const { model, manufacturer, explicitFov } = hardware;
   const spec = model ? lookupModelSpec(model, manufacturer) : null;
   if (!spec) return;
@@ -170,7 +171,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
       const city = cityId && CITY_POIS?.[cityId] ? CITY_POIS[cityId] : null;
 
       const sourceHeading = parts.model.safeNumber(source.headingDeg, NaN);
-      const headingDeg = parts.model.normalizeHeading(
+      const headingDeg = normalizeHeading(
         Number.isFinite(sourceHeading)
           ? sourceHeading
           : parts.model.headingFromId(id),
@@ -179,25 +180,25 @@ export function createCatalog({ state: layerState, services, parts, source }) {
       // they keep the short reach and low mount a real security camera has.
       const privateCamera =
         String(source.sourceKind || '').toLowerCase() === 'private';
-      const fovDeg = parts.model.clamp(
+      const fovDeg = clamp(
         parts.model.safeNumber(source.fovDeg, 74),
         20,
         privateCamera ? 150 : 125,
       );
       // Same floor as the pose model (model.js): the packs' 145/210 m ranges
       // are intentional, and inflating them to 220 m pushed the monitor
-      // plane's far edge into higher ground (owner field test 2026-09-13).
-      const rangeM = parts.model.clamp(
+      // plane's far edge into higher ground.
+      const rangeM = clamp(
         parts.model.safeNumber(source.rangeM, 700),
         privateCamera ? 5 : 120,
         privateCamera ? 400 : 2200,
       );
-      const mountHeightM = parts.model.clamp(
+      const mountHeightM = clamp(
         parts.model.safeNumber(source.mountHeightM, 24),
         privateCamera ? 1 : 6,
         privateCamera ? 60 : 120,
       );
-      const pitchDeg = parts.model.clamp(
+      const pitchDeg = clamp(
         parts.model.safeNumber(source.pitchDeg, -17),
         -55,
         -2,
@@ -214,12 +215,18 @@ export function createCatalog({ state: layerState, services, parts, source }) {
       const feedType = parts.model.normalizeFeedType(
         source.feedType || source.type || 'image',
       );
+      // Real upstream FeedKind when reported ('video' | 'still'); omitted
+      // when unknown so presentation never fabricates a feed classification.
+      const feedKind =
+        source.feedKind === 'video' || source.feedKind === 'still'
+          ? source.feedKind
+          : null;
       const headingConfidence = String(
         source.headingConfidence || 'low',
       ).toLowerCase();
-      // CAL badge input (design §3b passthrough): hand-authored file/env source
-      // entries may carry poseSource:'curated'. Live and generated pack rows
-      // never set this — they stay RAW PRIOR until a human calibrates them.
+      // CAL badge input: hand-authored file/env source entries may carry
+      // poseSource:'curated'. Live and generated pack rows never set this —
+      // they stay RAW PRIOR until a human calibrates them.
       const poseSource = source.poseSource === 'curated' ? 'curated' : null;
       // Budgeted hosts (IBI 511) publish their cadences (contract 5): cards use
       // frameRefreshMs, the active plane and panel use activeFrameRefreshMs.
@@ -246,6 +253,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         // ?hls=1 playlist / MP4 clips); absent for pack HLS feeds, which use
         // the leased segment puller (videoPlayback.js).
         hlsVia: source.hlsVia === 'proxy' ? 'proxy' : '',
+        ...(feedKind ? { feedKind } : {}),
         hasSnapshot: source.hasSnapshot === true,
         feedConfigured: typeof source.url === 'string' && !!source.url.trim(),
         ...(frameRefreshMs > 0 ? { frameRefreshMs } : {}),
@@ -294,17 +302,13 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         model: String(source.model || ''),
         manufacturer: String(source.manufacturer || ''),
       };
-      applyModelEnrichment(
-        camera,
-        {
-          // The fork has no seed cameras: the hardware comes from the source.
-          model: source.model,
-          manufacturer: source.model ? source.manufacturer : '',
-          explicitFov:
-            source.fovDeg != null && Number.isFinite(Number(source.fovDeg)),
-        },
-        parts.model.clamp,
-      );
+      applyModelEnrichment(camera, {
+        // The fork has no seed cameras: the hardware comes from the source.
+        model: source.model,
+        manufacturer: source.model ? source.manufacturer : '',
+        explicitFov:
+          source.fovDeg != null && Number.isFinite(Number(source.fovDeg)),
+      });
       parts.model.ensureCameraPose(camera);
       catalog.push(camera);
     }

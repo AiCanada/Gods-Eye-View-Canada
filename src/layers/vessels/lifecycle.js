@@ -1,4 +1,9 @@
+import { createAircraftOverlapThinner } from '../../data/aircraftThinning.js';
 import { VESSEL_OVERLAY_SOURCE_ID } from '../../data/vesselLabels.js';
+import {
+  clearSpotlightLayerCount,
+  subscribeSpotlight,
+} from '../../data/spotlight.js';
 import { msg, t } from '../../i18n/index.js';
 import { findCamera } from '../../render/rendererOf.js';
 import {
@@ -7,13 +12,7 @@ import {
   REFRESH_MS,
 } from './policy.js';
 
-export function createLifecycle({
-  vesselState,
-  services,
-  parts: components,
-  layer,
-  options,
-}) {
+export function createLifecycle({ vesselState, services, parts: components }) {
   const { state } = vesselState;
   const { releaseContinuousRender } = services.render;
   const { ensureGeoidReady } = services.geoid;
@@ -92,6 +91,7 @@ export function createLifecycle({
 
   function resetState() {
     components.rendering.resetRecordVisuals();
+    components.rendering.forgetStationGround();
     state.feed.abort?.abort();
     state.trailAbort?.abort();
     state.trailAbort = null;
@@ -105,7 +105,9 @@ export function createLifecycle({
     state.feed.error = null;
     state.feed.loadingLabel = '';
     state.feed.lastUpdate = null;
+    state.feed.loadedCountArea = undefined;
     state.feed.count = 0;
+    vesselState.categoryCounts = new Map();
     state.feed.newestPositionAt = null;
     state.feed.transportStatus = null;
     state.feed.nextAttemptAt = null;
@@ -118,6 +120,9 @@ export function createLifecycle({
     state.feed.firstConnectDeadline = null;
     state.feed.firstConnectTimer = null;
     state.feed.abort = null;
+    state.feed.lastArea = null;
+    state.feed.appliedArea = undefined;
+    state.feed.appliedAtMs = null;
     state.icons = null;
     if (services.placement)
       for (const id of state.records.byId.keys()) services.placement.forget(id);
@@ -128,7 +133,6 @@ export function createLifecycle({
     state.keyTarget = null;
     state.keydownHandler = null;
     state.trackedEntityRemover = null;
-    state.interactionKeyTarget = null;
     state.preRenderRemover = null;
     components.rendering.cancelTrailingVisibilityPass();
     state.lastVisibilityUpdate = 0;
@@ -143,7 +147,6 @@ export function createLifecycle({
     state.trailTimes = [];
     state.trailBodyCount = -1;
     state.trailId = null;
-    state.trailBackfillToken = 0;
   }
   const methods = {
     /** Configure the source before initialization; an active layer keeps its owner. */
@@ -156,10 +159,11 @@ export function createLifecycle({
       this.source = source.label || this.source;
     },
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (typeof vesselState._source?.getSnapshot !== 'function')
         throw new TypeError('A snapshot source is required');
       state.viewer = viewer;
+      vesselState._panel = panel;
       components.rendering.ensureCollections(viewer);
       vesselState._vesselOverlayHost.setVisible(
         VESSEL_OVERLAY_SOURCE_ID,
@@ -195,7 +199,7 @@ export function createLifecycle({
             /* grid failed to load — anchors stay at ellipsoid 0 */
           });
       }
-      // Pick-ownership (H2): a vessel icon's pick id is its row id, the record's id.
+      // Pick ownership: a vessel icon's pick id is its row id, the record's id.
       registerPickOwner('ais-live-vessels', (pickedId) =>
         state.records.byId.has(pickedId),
       );
@@ -205,7 +209,15 @@ export function createLifecycle({
       if (camera)
         state.feed.removeViewListener = camera.on('moveEnd', () => {
           components.ingestion.refreshIfMoved(activeViewer);
+          components.rendering.updateVisibility(true);
         });
+      // Vessels are drawn on the surface the globe shows: at 0 on a flat one.
+      components.tracking.watchSurface(activeViewer);
+      if (!vesselState._spotlightUnsub) {
+        vesselState._spotlightUnsub = subscribeSpotlight(() => {
+          if (state.feed.enabled) components.rendering.updateVisibility(true);
+        });
+      }
       vesselState.timeline?.start();
       return components.ingestion.loadLivePositions(activeViewer);
     },
@@ -213,7 +225,17 @@ export function createLifecycle({
     disable() {
       vesselState.timeline?.stop();
       removeViewListener();
+      components.tracking.unwatchSurface();
+      if (vesselState._spotlightUnsub) {
+        vesselState._spotlightUnsub();
+        vesselState._spotlightUnsub = null;
+      }
+      clearSpotlightLayerCount('ais-live-vessels');
+      vesselState._thinner.begin(0);
+      vesselState._thinner.clear();
+      vesselState._thinHigh = false;
       state.feed.enabled = false;
+      components.rendering.forgetStationGround();
       invalidateAisSession();
       releaseContinuousRender('ais-vessels');
       components.rendering.cancelTrailingVisibilityPass();
@@ -277,12 +299,57 @@ export function createLifecycle({
       return components.ingestion.loadLivePositions(state.viewer);
     },
 
+    /**
+     * Reclaim cached vessel records, GPU icon collections, and 3D fleet models
+     * while the layer is disabled (invoked by Smart Layers on constrained
+     * retirement). Preserves `state.viewer` and runtime listeners so the next
+     * `enable()` re-hydrates cleanly.
+     */
+    releaseMemory() {
+      if (state.feed.enabled) return false;
+      components.rendering.resetRecordVisuals();
+      components.rendering.disposeCollections();
+      components.rendering.destroyModels();
+      vesselState._thinner.clear();
+      vesselState._thinner = createAircraftOverlapThinner();
+      vesselState._thinningHashes.clear();
+      if (services.placement) {
+        for (const id of state.records.byId.keys())
+          services.placement.forget(id);
+      }
+      state.records.all = [];
+      state.records.byId = new Map();
+      state.records.unkeyed = [];
+      vesselState.categoryCounts = new Map();
+      state.feed.loaded = false;
+      state.feed.count = 0;
+      state.feed.rawRowCount = 0;
+      state.feed.acceptedRowCount = 0;
+      state.feed.lastUpdate = null;
+      state.feed.loadedCountArea = undefined;
+      state.feed.lastArea = null;
+      state.feed.appliedArea = undefined;
+      state.feed.appliedAtMs = null;
+      state.icons = null;
+      return true;
+    },
+
     destroy(viewer) {
       vesselState.timeline?.stop();
       removeViewListener();
+      components.tracking.unwatchSurface();
+      if (vesselState._spotlightUnsub) {
+        vesselState._spotlightUnsub();
+        vesselState._spotlightUnsub = null;
+      }
+      clearSpotlightLayerCount('ais-live-vessels');
+      vesselState._thinner.begin(0);
+      vesselState._thinner.clear();
+      vesselState._thinHigh = false;
+      vesselState._thinningHashes.clear();
       const activeViewer = viewer || state.viewer;
       invalidateAisSession();
-      releaseContinuousRender('ais-vessels'); // direct-destroy path (perf wave 2 fix)
+      releaseContinuousRender('ais-vessels');
       components.rendering.cancelTrailingVisibilityPass();
       components.rendering.cancelPlacementFrame();
       if (state.feed.abort) state.feed.abort.abort();
@@ -300,6 +367,7 @@ export function createLifecycle({
         state.preRenderRemover();
       }
       components.rendering.destroyModels();
+      vesselState._panel = null;
       resetState();
     },
   };
@@ -312,9 +380,7 @@ export function createLifecycle({
 
   return {
     clearFirstConnectTimer,
-    invalidateAisSession,
     beginAisSession,
-    scheduleFirstConnectExpiry,
     settleFirstConnectPhase,
     isGraceEligibleTransport,
     isDefinitiveTransportFailure,

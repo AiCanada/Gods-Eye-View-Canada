@@ -1,6 +1,10 @@
 import { findCamera, findFrame } from '../../render/rendererOf.js';
 import { loadFleetModelSet } from '../../data/fleetModels.js';
 import { forgetPlacedAircraft } from '../flights/placed.js';
+import {
+  clearSpotlightLayerCount,
+  subscribeSpotlight,
+} from '../../data/spotlight.js';
 
 export function createLifecycle({
   flightState,
@@ -140,6 +144,13 @@ export function createLifecycle({
           flightState._lastFleetTickMs = 0;
         });
       }
+      if (!flightState._spotlightUnsub) {
+        flightState._spotlightUnsub = subscribeSpotlight(() => {
+          flightState._lastFleetTickMs = 0;
+          parts.icons?._syncSpotlightHidden?.();
+          services.render?.governorRequestRender?.('military-spotlight');
+        });
+      }
       flightState.timeline?.start();
     },
 
@@ -150,7 +161,7 @@ export function createLifecycle({
      */
     disable(viewer) {
       flightState.timeline?.stop();
-      parts.controller._abortActiveUpdates();
+      parts.ingestion.abortAll();
       parts.tracking._cancelPendingTrackingRestore();
       if (flightState._icons) flightState._icons.show = false;
       parts.rendering._stopPace();
@@ -184,6 +195,11 @@ export function createLifecycle({
         flightState._moveEndRemove();
         flightState._moveEndRemove = null;
       }
+      if (flightState._spotlightUnsub) {
+        flightState._spotlightUnsub();
+        flightState._spotlightUnsub = null;
+      }
+      clearSpotlightLayerCount('military');
     },
 
     /**
@@ -194,8 +210,8 @@ export function createLifecycle({
     destroy(viewer) {
       flightState.timeline?.stop();
       flightState.lifetime.abort();
-      parts.controller._abortActiveUpdates();
-      parts.rendering._stopPace(); // direct-destroy path (perf wave 2 fix)
+      parts.ingestion.abortAll();
+      parts.rendering._stopPace();
       parts.tracking._clearTracking();
       parts.tracking._destroyTrail();
       parts.tracking._cancelPendingTrackingRestore();
@@ -226,6 +242,11 @@ export function createLifecycle({
         flightState._moveEndRemove();
         flightState._moveEndRemove = null;
       }
+      if (flightState._spotlightUnsub) {
+        flightState._spotlightUnsub();
+        flightState._spotlightUnsub = null;
+      }
+      clearSpotlightLayerCount('military');
       parts.rendering._releaseModels();
       parts.locationSwitch._resetLocationSwitch();
       parts.icons._disposeIcons();

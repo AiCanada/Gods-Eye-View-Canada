@@ -33,7 +33,6 @@ import {
   makeCameraServer,
   makeRecord,
   makeViewer,
-  moveViewer,
   primeLayer,
   sleep,
   waitFor,
@@ -70,9 +69,9 @@ const CCTV_SOURCE = normalizeComponentSource(
  * `enabled: false` primes the layer off so a test can run the real enable()
  * (which starts the card pacer).
  */
-function primeLookupLayer(t, { lookup, enabled = true, heightM = 4_000 } = {}) {
+function primeLookupLayer(t, { lookup, enabled = true, heightM = 1_500 } = {}) {
   const server = makeCameraServer({ lookup });
-  const { images } = installDomFakes(t, { fetch: server.handler });
+  const { images, fetched } = installDomFakes(t, { fetch: server.handler });
   const viewer = makeViewer(AUSTIN, heightM);
   const records = [
     makeRecord('still-0', AUSTIN),
@@ -82,7 +81,7 @@ function primeLookupLayer(t, { lookup, enabled = true, heightM = 4_000 } = {}) {
   ];
   const host = primeLayer(t, { viewer, records, enabled, area: areaReport(AUSTIN, records) });
   t.after(() => cctvLayer.setParams({ autoHop: false }));
-  return { server, images, viewer, host };
+  return { server, images, fetched, viewer, host };
 }
 
 test('AUTO HOP, arrival, defaults and restored params never send a Road511 lookup', async (t) => {
@@ -118,7 +117,7 @@ test('AUTO HOP, arrival, defaults and restored params never send a Road511 looku
 
 test('selectCamera sends exactly one lookup POST per camera, and a resolved still reaches the plane and panel', async (t) => {
   const answer = deferred();
-  const { server } = primeLookupLayer(t, { lookup: () => answer.promise });
+  const { server, fetched } = primeLookupLayer(t, { lookup: () => answer.promise });
 
   assert.equal(cctvLayer.selectCamera('lookup-0'), true);
   assert.deepEqual(server.calls.lookups, [{
@@ -147,8 +146,13 @@ test('selectCamera sends exactly one lookup POST per camera, and a resolved stil
   // The pose the browser draws rides along for the Street View fallback; the
   // position never does (source.js).
   assert.match(active.frameUrl, /^\/api\/cctv\/frame\/lookup-0\?(?:[^&]+&)*ts=\d+&active=1$/);
-  const planeImage = _cctvRecordForTest('lookup-0').projection.image;
-  assert.match(planeImage.src, /^\/api\/cctv\/frame\/lookup-0\?(?:[^&]+&)*ts=\d+&active=1&projTs=\d+$/);
+  // The plane fetches its same-origin frame and decodes it only when the
+  // bytes change (projection.js loadProjectionImage).
+  assert.ok(_cctvRecordForTest('lookup-0').projection.image, 'the plane has an image now');
+  assert.ok(
+    fetched.some((url) => /^\/api\/cctv\/frame\/lookup-0\?(?:[^&]+&)*ts=\d+&active=1&projTs=\d+$/.test(url)),
+    fetched.join(', '),
+  );
 
   assert.equal(cctvLayer.selectCamera('lookup-0'), true);
   assert.equal(server.calls.lookups.length, 1, 'a resolved camera is never looked up again');
@@ -212,16 +216,16 @@ test('a camera with no public still never creates an Image or requests a frame f
   assert.match(CCTV_SOURCE, /function hoverFetchCardFrame\(record\) \{[\s\S]*?if \(!cameraHasStill\(record\.camera\)\)/);
 });
 
-test('the card pacer fetches nothing at or above the card fade-out altitude', async (t) => {
-  const { images, viewer, host } = primeLookupLayer(t, { enabled: false, heightM: 9_500 });
+test('the card pacer fetches nothing above the ambient card fade-out altitude', async (t) => {
+  // Ambient cards live at street zoom only (CCTV_AMBIENT_CARD_FADE_END_M,
+  // 2 km): above it there is no card and nothing is fetched for one.
+  const { images, host } = primeLookupLayer(t, { enabled: false, heightM: 2_500 });
   cctvLayer.enable();
   assert.equal(setActiveCamera('still-0'), 'activated');
-  assert.ok(cardIds(host).includes('still-1'));
+  assert.ok(!cardIds(host).includes('still-1'));
   const cardRequests = () => images.map((image) => image.src).filter((src) => src && !src.includes('active=1'));
 
   await sleep(700);
   assert.deepEqual(cardRequests(), []);
-  moveViewer(viewer, AUSTIN, 4_000);
-  await sleep(700);
-  assert.ok(cardRequests().some((src) => src.includes('/frame/still-1')));
+  // At street zoom the pacer fetches it (the test above, at 1,500 m).
 });

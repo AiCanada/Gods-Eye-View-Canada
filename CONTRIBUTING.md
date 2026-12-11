@@ -238,7 +238,7 @@ ownership and adoption process.
 
 1. Branch off `main`.
 2. Keep `npm run build`, `npm test`, and `npm run test:track` green and avoid new console errors, plus the [feature gate](#feature-regression-gates) for the area you touched.
-3. If you change runtime behavior, update `docs/CURRENT-STATE.md` in the same PR, and add your changelog entry as `changelog.d/<pr-number>-<slug>.md` instead of editing `CHANGELOG.md` — see [changelog.d/README.md](changelog.d/README.md). Distinct filenames don't conflict; a release assembles the directory into `CHANGELOG.md`. A documentation claim that needs a regression test should assert against `docs/CURRENT-STATE.md` or `README.md`, which a PR still edits directly.
+3. If you change runtime behavior, add your changelog entry as `changelog.d/<pr-number>-<slug>.md` instead of editing `CHANGELOG.md` (see [changelog.d/README.md](changelog.d/README.md)); distinct filenames don't conflict, and a release assembles the directory into `CHANGELOG.md`. Correct any statement in `docs/CURRENT-STATE.md` that your change makes false: that file describes the present, and history belongs in the fragment. A test checks documentation against `docs/CURRENT-STATE.md` or `README.md`, never the changelog (see [changelog.d/README.md](changelog.d/README.md)).
 4. If you add or change a data source, update [DATA_SOURCES.md](DATA_SOURCES.md) with its license and attribution (for a Data Library entry, `npm run library:docs` writes its row). **Don't add data you don't have the right to redistribute** — fetch it at runtime instead.
 5. Describe what you changed and how you verified it (screenshots welcome for anything visual).
 6. If you add a new layer, fill in the new-layer section of the PR template. See [Adding a new layer](#adding-a-new-layer).
@@ -258,8 +258,8 @@ template has a section for them.
    instead of attaching it.
 3. **The proposed category.** Say which layer-panel group the layer belongs in.
    The groups are defined in `PANEL_GROUPS` in `src/ui/layerPanel.js` (today:
-   Movement, Cameras, Infrastructure, Events, Weather and Audio, plus Utilities,
-   whose rows render in the separate UTILITIES panel). A layer that isn't
+   Movement, Cameras, Infrastructure, Events, Weather and Audio, plus Tools,
+   whose rows render in the separate TOOLS panel). A layer that isn't
    listed there falls under "Other layers". If none of the groups
    fits, propose a new one and explain why.
 4. **The data source and licence.** Name the provider and endpoint, link its

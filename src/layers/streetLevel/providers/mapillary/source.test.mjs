@@ -278,3 +278,18 @@ test('a status whose body is cut off or aborted mid-read throws instead of answe
     { configured: true },
   );
 });
+
+test('an overview refusal keeps its status and wait', async () => {
+  const source = createMapillarySource({
+    fetchImpl: async () =>
+      Response.json(
+        { error: 'rate limited', retryAfter: 600 },
+        { status: 429 },
+      ),
+  });
+  await assert.rejects(source.getOverview(), {
+    name: 'MapillarySourceError',
+    status: 429,
+    retryAfterSec: 600,
+  });
+});

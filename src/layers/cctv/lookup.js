@@ -1,3 +1,4 @@
+import { clamp } from '../../geo/vector.js';
 import {
   LOOKUP_ENDPOINT,
   LOOKUP_RETRYABLE_STATES,
@@ -118,7 +119,7 @@ export function createLookup({ state: layerState, services, parts, source }) {
       camera.lookupState = state;
       camera.lookupRetryAt =
         Date.now() +
-        parts.model.clamp(
+        clamp(
           parts.model.safeNumber(result?.retryAfterMs, 0),
           LOOKUP_RETRY_MIN_MS,
           LOOKUP_RETRY_MAX_MS,

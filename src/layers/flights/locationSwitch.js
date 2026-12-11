@@ -186,8 +186,14 @@ export function createLocationSwitch({ flightState, parts }) {
       // layer would never receive the arrival that resumes it.
       if (enabled) flightState._locationSwitchStartedMs = Date.now();
       _locationSwitchStep('fallback fetch', () => {
-        if (_onRegionalFallback())
-          parts.controller._abortActiveUpdatesForLocationSwitch();
+        if (!_onRegionalFallback()) return;
+        // The switch's own aborts: their AbortError settles the update quietly
+        // (ingestion's update catch), as a cancelled old-anchor fetch is not a
+        // feed failure.
+        const feed = flightState.feed;
+        for (const controller of feed._activeUpdateControllers)
+          feed._locationSwitchAbortedUpdates.add(controller);
+        parts.ingestion.abortAll();
       });
       _locationSwitchStep('model release', () =>
         _queueLocationModelRelease(to),

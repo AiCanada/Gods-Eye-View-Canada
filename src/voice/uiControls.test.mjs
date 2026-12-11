@@ -1091,18 +1091,26 @@ test('every keyboard shortcut has a spoken way in, so a phone without keys loses
     new URL('../ui/applicationShortcuts.js', import.meta.url),
     'utf8',
   );
-  const styles = [...shortcuts.matchAll(/^\s+\d: '([a-z]+)',$/gm)].map(
-    (m) => m[1],
-  );
+  // Upstream keeps the 1-6 style keys in styleOrder.js (STYLE_KEYS).
+  const { STYLE_KEYS } = await import('../ui/styleOrder.js');
+  const styles = Object.values(STYLE_KEYS);
   const letters = [...shortcuts.matchAll(/key === '([a-z])'/g)].map(
     (m) => m[1],
   );
   assert.equal(styles.length, 6, 'keys 1 to 6');
   assert.deepEqual(
     letters.sort(),
-    ['c', 'd', 'f', 'h', 'o', 'v'],
+    ['c', 'd', 'f', 'h', 'n', 'o', 'p', 'v'],
     'a new shortcut needs a spoken way in here too',
   );
+  // Shift+N (north lock) is the compass button's own action: the button
+  // answers to its label (use_ui_control). P copies the point under the
+  // mouse: a phone has no pointer to copy from, so it has no spoken twin.
+  const compass = readFileSync(
+    new URL('../ui/views/panels/GlobeCompass.vue', import.meta.url),
+    'utf8',
+  );
+  assert.match(compass, /<UiButton id="north-up-view"[^>]*:aria-label="label"/);
   const tool = (name) => {
     const schema = GEV_ACTION_SCHEMAS.find((one) => one.name === name);
     assert.ok(schema, name);

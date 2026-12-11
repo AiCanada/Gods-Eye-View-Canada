@@ -5,7 +5,7 @@ import {
   servedRequestOrigin,
 } from './common/allowed-hosts.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
-import { readRequestBodyCapped } from './common/request.js';
+import { readRequestBody } from './common/request.js';
 import { pruneAdsbLolPointCacheOutside } from './aircraft/opensky.js';
 import { pruneMilitaryInstallationMemoryOutside } from './military-installations/cache.js';
 import { pruneOverpassMemoryOutside } from './overpass/cache.js';
@@ -185,10 +185,7 @@ function locationSwitchReleaseEndpoint() {
           return respond(res, 413, { error: 'Request body too large' });
         let body;
         try {
-          body = await readRequestBodyCapped(
-            req,
-            LOCATION_SWITCH_MAX_BODY_BYTES,
-          );
+          body = await readRequestBody(req, LOCATION_SWITCH_MAX_BODY_BYTES);
         } catch (error) {
           if (error?.code === 'BODY_TOO_LARGE')
             return respond(res, 413, { error: 'Request body too large' });
@@ -196,7 +193,7 @@ function locationSwitchReleaseEndpoint() {
         }
         let parsed;
         try {
-          parsed = JSON.parse(body.toString('utf8'));
+          parsed = JSON.parse(body);
         } catch {
           return respond(res, 400, { error: 'A JSON body is required' });
         }

@@ -3,7 +3,7 @@
 // exactly as they were.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DataLayerManager } from './manager.js';
+import { DataLayerManager } from '../testSupport/dataLayerManager.mjs';
 
 function makeLayer(id, extra = {}) {
   const calls = { init: 0, enable: 0, disable: 0, update: 0, leave: [], arrive: [] };

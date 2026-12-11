@@ -779,7 +779,7 @@ test('a collapsed floating window is the size of the rail’s other tabs; its ch
   // The docked tabs take that same width.
   assert.match(
     readFileSync(new URL('./styles/layers.css', import.meta.url), 'utf8'),
-    /#right-context-rail #cctv-panel\.collapsed:not\(\.panel-floating\),[^{]*\{\s*width: var\(--right-display-collapsed-width\);/,
+    /#right-context-rail > #data-panel\.collapsed,[^{]*\{\s*width: var\(--right-display-collapsed-width\);/,
   );
   // Collapsed, it cannot be resized, only moved.
   assert.match(

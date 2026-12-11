@@ -14,7 +14,6 @@
 }
 
 #left-panel-stack > #ask-panel,
-#left-panel-stack > #cctv-panel,
 #left-panel-stack > #ultra-panel,
 #left-panel-stack > #social-panel,
 #left-panel-stack > #outbreak-panel,
@@ -33,7 +32,7 @@
   pointer-events: auto;
 }
 
-/* AI Risk & Truth Assessment first, the Ultra Security Package under it, CCTV, Social Media Analysis, Outbreak, the AI World Training Sim, AI Distillation, then the Global Abundance Map. */
+/* AI Risk & Truth Assessment first, the Ultra Security Package under it, Social Media Analysis, Outbreak, the AI World Training Sim, AI Distillation, then the Global Abundance Map. */
 #left-panel-stack > #ask-panel {
   order: 1;
 }
@@ -42,32 +41,28 @@
   order: 2;
 }
 
-#left-panel-stack > #cctv-panel {
-  order: 3;
-}
-
 #left-panel-stack > #social-panel {
-  order: 4;
+  order: 3;
 }
 
 /* Outbreak Locations & Predicted Spread under Social Media Analysis. */
 #left-panel-stack > #outbreak-panel {
-  order: 5;
+  order: 4;
 }
 
 /* Artificial Intelligence World Training Sim last, under Outbreak. */
 #left-panel-stack > #ai-world-panel {
-  order: 6;
+  order: 5;
 }
 
 /* AI Distillation last, under the AI World Training Sim (owner request 2026-10-19). */
 #left-panel-stack > #distill-panel {
-  order: 7;
+  order: 6;
 }
 
 /* Global Abundance Map last, under AI Distillation (owner request 2026-10-22). */
 #left-panel-stack > #abundance-panel {
-  order: 8;
+  order: 7;
 }
 
 /*
@@ -79,7 +74,6 @@
  */
 
 #left-panel-stack > #ask-panel:not(.collapsed),
-#left-panel-stack > #cctv-panel:not(.collapsed),
 #left-panel-stack > #ultra-panel:not(.collapsed),
 #left-panel-stack > #social-panel:not(.collapsed),
 #left-panel-stack > #outbreak-panel:not(.collapsed),
@@ -99,7 +93,6 @@
 #left-panel-stack.layout-tail
   > :is(
     #ask-panel,
-    #cctv-panel,
     #ultra-panel,
     #social-panel,
     #outbreak-panel,
@@ -125,7 +118,6 @@
  * merely remeasured never jumps.
  */
 #left-panel-stack.layout-overlap > #ask-panel:not(.collapsed),
-#left-panel-stack.layout-overlap > #cctv-panel:not(.collapsed),
 #left-panel-stack.layout-overlap > #ultra-panel:not(.collapsed),
 #left-panel-stack.layout-overlap > #social-panel:not(.collapsed),
 #left-panel-stack.layout-overlap > #outbreak-panel:not(.collapsed),
@@ -147,7 +139,6 @@
 }
 
 #left-panel-stack > #ask-panel:not(.collapsed) .ask-panel-inner,
-#left-panel-stack > #cctv-panel:not(.collapsed) .cctv-panel-inner,
 #left-panel-stack > #ultra-panel:not(.collapsed) .ultra-panel-inner,
 #left-panel-stack > #social-panel:not(.collapsed) .social-panel-inner,
 #left-panel-stack > #outbreak-panel:not(.collapsed) .outbreak-panel-inner,
@@ -159,7 +150,6 @@
 }
 
 #left-panel-stack > #ask-panel:not(.collapsed) .ask-panel-inner,
-#left-panel-stack > #cctv-panel:not(.collapsed) .cctv-panel-inner,
 #left-panel-stack > #ultra-panel:not(.collapsed) .ultra-panel-inner,
 #left-panel-stack > #social-panel:not(.collapsed) .social-panel-inner,
 #left-panel-stack > #outbreak-panel:not(.collapsed) .outbreak-panel-inner,
@@ -608,22 +598,6 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
 
 #data-panel.collapsed .data-toggle-list,
 #data-panel.collapsed .data-library-footer,
-#global-context-panel.collapsed #radio-panel,
-#global-context-panel.collapsed #military-awareness-panel,
-#global-context-panel.collapsed .global-context-actions,
-#global-context-panel.collapsed .global-context-modes,
-#global-context-panel.collapsed .context-mode-view,
-#global-context-panel.collapsed
-  > .global-context-panel-inner
-  > .context-mode-standby,
-#radio-panel.collapsed .radio-panel-inner > :not(.panel-header),
-#cctv-panel.collapsed .cctv-controls,
-#cctv-panel.collapsed .cctv-calibration-block,
-#cctv-panel.collapsed .cctv-frame-wrap,
-#cctv-panel.collapsed #cctv-source-badge,
-#cctv-panel.collapsed #cctv-meta,
-#cctv-panel.collapsed .cctv-summary-label,
-#cctv-panel.collapsed #cctv-summary,
 #sst-panel.collapsed .sst-panel-inner > :not(.panel-header),
 #ultra-panel.collapsed .ultra-panel-inner > :not(.panel-header),
 #social-panel.collapsed .social-panel-inner > :not(.panel-header),
@@ -645,7 +619,6 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
 
 #ask-panel.collapsed,
 #data-panel.collapsed,
-#cctv-panel.collapsed,
 #sst-panel.collapsed,
 #ultra-panel.collapsed,
 #utilities-panel.collapsed,
@@ -660,8 +633,6 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
 
 #ask-panel.collapsed .panel-title,
 #data-panel.collapsed .panel-title,
-#cctv-panel.collapsed .panel-title,
-#radio-panel.collapsed .panel-title,
 #sst-panel.collapsed .panel-title,
 #ultra-panel.collapsed .panel-title,
 #utilities-panel.collapsed .panel-title,
@@ -671,8 +642,7 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
 }
 
 /* A collapsed panel is a one-line label like DATA LAYERS and SCENES, never a
-   scroller: the CCTV/SST inner scrolls only while expanded. */
-#cctv-panel.collapsed .cctv-panel-inner,
+   scroller: the SST inner scrolls only while expanded. */
 #sst-panel.collapsed .sst-panel-inner,
 #ultra-panel.collapsed .ultra-panel-inner,
 #social-panel.collapsed .social-panel-inner,
@@ -749,8 +719,6 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
 
 #ask-panel.collapsed .ask-panel-inner,
 #data-panel.collapsed .data-panel-inner,
-#cctv-panel.collapsed .cctv-panel-inner,
-#radio-panel.collapsed .radio-panel-inner,
 #sst-panel.collapsed .sst-panel-inner,
 #ultra-panel.collapsed .ultra-panel-inner,
 #social-panel.collapsed .social-panel-inner,
@@ -766,8 +734,6 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
 
 #ask-panel.collapsed .panel-header,
 #data-panel.collapsed .panel-header,
-#cctv-panel.collapsed .panel-header,
-#radio-panel.collapsed .panel-header,
 #global-context-panel.collapsed .panel-header,
 #sst-panel.collapsed .panel-header,
 #ultra-panel.collapsed .panel-header,

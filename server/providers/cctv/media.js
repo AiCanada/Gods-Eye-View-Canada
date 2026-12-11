@@ -8,12 +8,16 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { Readable } from 'node:stream';
+import { discardBody } from '../common/http.js';
+import { fnv1a } from '../../../src/data/fnv1a.js';
 import { CCTV_PROXY_USER_AGENT } from './upstream-headers.js';
 import { isPublicAddress } from './frame-resolver.js';
-import { hashSeed, escapeXml, pinnedCameraUrl } from './normalize.js';
+import { escapeXml, pinnedCameraUrl } from './normalize.js';
 import {
   A22_IMAGE_ORIGIN,
   CALGARY_IMAGE_ORIGIN,
+  ICELAND_IMAGE_ORIGIN,
+  TAIWAN_HIGHWAY_IMAGE_ORIGINS,
   CCTV_FRAME_FETCH_TIMEOUT_MS,
   CCTV_FRAME_MAX_BODY_BYTES,
   CCTV_FRAME_MAX_REDIRECTS,
@@ -43,7 +47,7 @@ import {
  * @returns {string} SVG markup string.
  */
 export function buildSyntheticCctvSvg({ cameraId, label, city, status }) {
-  const seed = hashSeed(`${cameraId}:${label}:${city}`);
+  const seed = fnv1a(`${cameraId}:${label}:${city}`);
   const hue = seed % 360;
   const hue2 = (hue + 46) % 360;
   const now = new Date();
@@ -237,11 +241,7 @@ export async function proxyMediaResponse(
       'Cache-Control': 'no-store',
     });
     res.end(JSON.stringify({ error: 'Upstream media exceeds size cap' }));
-    try {
-      await upstream.body?.cancel();
-    } catch {
-      /* no-op */
-    }
+    await discardBody(upstream);
     return;
   }
 
@@ -357,11 +357,7 @@ export function watchDownstreamClose(res) {
 async function readCappedResponseBytes(upstream, maxBytes) {
   const declared = Number(upstream.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) {
-    try {
-      await upstream.body?.cancel();
-    } catch {
-      /* no-op */
-    }
+    await discardBody(upstream);
     return null;
   }
   if (!upstream.body) return null;
@@ -379,11 +375,7 @@ async function readCappedResponseBytes(upstream, maxBytes) {
   if (typeof upstream.body[Symbol.asyncIterator] === 'function') {
     for await (const chunk of upstream.body) {
       if (!keep(chunk)) {
-        try {
-          await upstream.body.cancel();
-        } catch {
-          /* no-op */
-        }
+        await discardBody(upstream);
         return null;
       }
     }
@@ -793,6 +785,8 @@ for (const prefix of [
   NSW_IMAGE_ORIGIN,
   CALGARY_IMAGE_ORIGIN,
   A22_IMAGE_ORIGIN,
+  ICELAND_IMAGE_ORIGIN,
+  ...TAIWAN_HIGHWAY_IMAGE_ORIGINS,
 ]) {
   const host = new URL(prefix).hostname;
   CCTV_PINNED_PREFIXES_BY_HOST.set(host, [
@@ -839,11 +833,7 @@ export async function fetchWithinHost(url, init, fetchImpl = fetch) {
     const status = Number(upstream?.status);
     if (!(status >= 300 && status < 400)) return upstream;
     const location = upstream.headers.get('location');
-    try {
-      await upstream.body?.cancel();
-    } catch {
-      /* no-op */
-    }
+    await discardBody(upstream);
     if (!location || hop === MAX_SAME_HOST_REDIRECTS) return null;
     let next;
     try {

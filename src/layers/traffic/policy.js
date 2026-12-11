@@ -43,13 +43,84 @@ export const OVERLAP_THRESHOLD = 0.6;
 export const MAX_DOTS = Infinity;
 
 /**
- * Dot budget for a view. No ceiling (see MAX_DOTS): every road gets its full
- * `computeDotCount`, whose spacing already thins dots with altitude.
- * @param {number} _altitude - Camera altitude in meters (unused: no cap).
- * @returns {number} Infinity.
+ * Per-quality-tier budgets for Street Traffic. Lower tiers scale synchronous
+ * surface-height stations, jam callouts and idle animation pace so lower-end
+ * Macs and mobile GPUs stay responsive without changing user controls. No tier
+ * caps the vehicles or road lines drawn (owner rule, see MAX_DOTS and
+ * FLOW_LINE_CAP): maxDots, flowLineCap and heatLineCap are unbounded in all.
  */
-export function roadDotBudget(_altitude) {
-  return MAX_DOTS;
+export const TRAFFIC_TIER_BUDGETS = Object.freeze({
+  low: Object.freeze({
+    maxDots: MAX_DOTS,
+    stationCap: 250,
+    flowLineCap: Infinity,
+    heatLineCap: Infinity,
+    jamCalloutCap: 4,
+    paceMaxHz: 15,
+    depthPickAttempts: 2,
+    revalidateSurface: false,
+  }),
+  balanced: Object.freeze({
+    maxDots: MAX_DOTS,
+    stationCap: 500,
+    flowLineCap: Infinity,
+    heatLineCap: Infinity,
+    jamCalloutCap: 6,
+    paceMaxHz: 20,
+    depthPickAttempts: 2,
+    revalidateSurface: true,
+  }),
+  high: Object.freeze({
+    maxDots: MAX_DOTS,
+    stationCap: 800,
+    flowLineCap: Infinity,
+    heatLineCap: Infinity,
+    jamCalloutCap: 6,
+    paceMaxHz: 30,
+    depthPickAttempts: 3,
+    revalidateSurface: true,
+  }),
+  ultra: Object.freeze({
+    maxDots: MAX_DOTS,
+    stationCap: 1000,
+    flowLineCap: Infinity,
+    heatLineCap: Infinity,
+    jamCalloutCap: 6,
+    paceMaxHz: 30,
+    depthPickAttempts: 4,
+    revalidateSurface: true,
+  }),
+});
+
+/** Resolve the traffic budget for a quality tier name (defaults to ultra). */
+export function trafficTierBudget(tier) {
+  return TRAFFIC_TIER_BUDGETS[tier] || TRAFFIC_TIER_BUDGETS.ultra;
+}
+
+/**
+ * Effective dot cap combining `MAX_DOTS`, the active quality tier, and any
+ * constrained-device mobile volume cap so road admission, retention targets,
+ * and dot spawning all obey one limit.
+ */
+export function effectiveTrafficDotCap(tier, volumeCap = null) {
+  const tierCap = trafficTierBudget(tier).maxDots;
+  const volumeDotCap =
+    Number.isFinite(volumeCap?.maxDots) && volumeCap.maxDots > 0
+      ? Math.floor(volumeCap.maxDots)
+      : MAX_DOTS;
+  return Math.min(MAX_DOTS, tierCap, volumeDotCap);
+}
+
+/**
+ * Dot budget for a view. No ceiling (see MAX_DOTS): every road gets its full
+ * `computeDotCount`, whose spacing already thins dots with altitude. A finite
+ * `maxDots` (a constrained device's volume cap) is the only bound.
+ * @param {number} _altitude - Camera altitude in meters (unused: no cap).
+ * @param {number} [maxDots=MAX_DOTS]
+ * @returns {number}
+ */
+export function roadDotBudget(_altitude, maxDots = MAX_DOTS) {
+  return Number.isFinite(maxDots) && maxDots > 0 ? maxDots : MAX_DOTS;
 }
 
 /** @const {number} Polylines longer than this are simplified by sub-sampling */
@@ -137,7 +208,84 @@ export const FLOW_BUCKET_COLORS = Object.freeze({
 
 export const SIM_DOT_COLOR = Object.freeze([1, 1, 1, 0.85]);
 
-// ─── Flow road lines (`lines` row toggle, live mode only) ────────────────
+/** @const {number[]} Dot/vehicle colour when glowing congestion lines carry bucket hue. */
+
+export const LINES_ON_DOT_COLOR = Object.freeze([1, 1, 1, 0.92]);
+
+// ─── Lane Separation & Headway by Construction ───────────────────────────────
+
+/** Base lane width (m) before altitude exaggeration. */
+export const LANE_WIDTH_M = 3.4;
+
+/** Per-road-class lane count and maximum lateral half-width (m) from centreline. */
+export const LANE_SPEC = Object.freeze({
+  motorway: Object.freeze({ lanes: 3, maxHalfM: 9 }),
+  trunk: Object.freeze({ lanes: 2, maxHalfM: 7.5 }),
+  primary: Object.freeze({ lanes: 2, maxHalfM: 7 }),
+  secondary: Object.freeze({ lanes: 1, maxHalfM: 4.5 }),
+  tertiary: Object.freeze({ lanes: 1, maxHalfM: 3.5 }),
+  residential: Object.freeze({ lanes: 1, maxHalfM: 2.6 }),
+  unclassified: Object.freeze({ lanes: 1, maxHalfM: 2.6 }),
+});
+
+/** Deterministic lane speed factors from centreline outwards (inner lane faster). */
+export const LANE_SPEED_FACTORS = Object.freeze([1.1, 1.0, 0.9]);
+
+/** Minimum longitudinal headway (m) between vehicles sharing a lane. */
+export const LANE_HEADWAY_M = Object.freeze({
+  free: 34,
+  sim: 34,
+  slow: 22,
+  jam: 13,
+});
+
+/** Real-world sedan length (m) for fallback ground-plane vehicle rendering. */
+export const VEHICLE_TRUE_SIZE_M = 5.4;
+
+/** Distance scale curve for symbolic vehicle readability floor at city zoom. */
+export const VEHICLE_SCALE_BY_DISTANCE = Object.freeze({
+  near: 300,
+  nearValue: 1.0,
+  far: 3000,
+  farValue: 0.72,
+});
+
+/** Shared jam-creep cycle per road+direction (ms): move 2.2 s, stop 3.4 s. */
+export const SHARED_CREEP_MOVE_MS = 2200;
+export const SHARED_CREEP_STOP_MS = 3400;
+
+/** Quantized altitude lane-width exaggeration factor (1.0 .. 3.2 in 0.25 steps). */
+export function laneScaleForAltitude(altitude) {
+  const alt = Number.isFinite(altitude) && altitude > 0 ? altitude : 400;
+  const raw = Math.min(3.2, Math.max(1, alt / 400));
+  return Math.round(raw * 4) / 4;
+}
+
+/** Compute active lane count for a road at `laneScale`. */
+export function laneCountForRoad(road, laneScale = 1) {
+  const spec = LANE_SPEC[road?.type] || LANE_SPEC.unclassified;
+  const w = LANE_WIDTH_M * laneScale;
+  const span = road?.paired ? spec.maxHalfM : spec.maxHalfM * 2;
+  return Math.max(1, Math.min(spec.lanes, Math.floor(span / w)));
+}
+
+/**
+ * Lateral offset (m) along `vertexRight * direction` for lane `laneIdx`.
+ * Positive = right of travel; flipped when `road.leftHandTraffic` is true.
+ */
+export function laneOffsetForRoad(road, laneIdx, laneScale = 1) {
+  const spec = LANE_SPEC[road?.type] || LANE_SPEC.unclassified;
+  const w = LANE_WIDTH_M * laneScale;
+  const n = laneCountForRoad(road, laneScale);
+  const k = ((laneIdx % n) + n) % n;
+  const base = road?.paired
+    ? Math.min((k + 0.5) * w, spec.maxHalfM)
+    : (k - (n - 1) / 2) * w;
+  return road?.leftHandTraffic ? -base : base;
+}
+
+// ─── Unified Glow Road Lines (live mode only) ────────────────────────────────
+
 /**
  * @const {number} Flow-colored road lines per render. Unbounded by owner
  * rule: every road with flow in view is drawn. (A finite cap would keep jam
@@ -146,13 +294,132 @@ export const SIM_DOT_COLOR = Object.freeze([1, 1, 1, 0.85]);
 
 export const FLOW_LINE_CAP = Infinity;
 
-/** @const {number} Px — flow road-line width (every bucket). */
+/** @const {number} Px — fallback solid flow road-line width. */
 
 export const FLOW_LINE_WIDTH = 4;
 
-/** @const {number} Flow road-line opacity: the bucket colors, steady. */
+/** @const {number} Fallback solid flow road-line opacity. */
 
 export const FLOW_LINE_ALPHA = 0.8;
+
+/** @const {number} Dark casing opacity and extra width (px) under mono & CRT glow lines. */
+export const DARK_CASING_ALPHA = 0.45;
+export const DARK_CASING_PAD_PX = 3;
+
+/**
+ * Glow line styling per post-FX profile (`normal` | `mono` | `crt`) and bucket.
+ * Every bucket uses Cesium's batched `PolylineGlow` (`kind: 'glow'`) with normal
+ * alpha blending so intersections merge cleanly without additive blowout.
+ */
+export const GLOW_LINE_SPEC = Object.freeze({
+  normal: Object.freeze({
+    free: Object.freeze({
+      color: Object.freeze(hexColor('#2ecc71', 0.24)),
+      widthPx: 12,
+      power: 0.2,
+      casing: false,
+    }),
+    slow: Object.freeze({
+      color: Object.freeze(hexColor('#f0b23e', 0.42)),
+      widthPx: 14,
+      power: 0.24,
+      casing: false,
+    }),
+    jam: Object.freeze({
+      color: Object.freeze(hexColor('#e05252', 0.58)),
+      widthPx: 17,
+      power: 0.28,
+      casing: false,
+    }),
+  }),
+  mono: Object.freeze({
+    free: Object.freeze({
+      color: Object.freeze([1, 1, 1, 0.22]),
+      widthPx: 10,
+      power: 0.18,
+      casing: false,
+    }),
+    slow: Object.freeze({
+      color: Object.freeze([1, 1, 1, 0.44]),
+      widthPx: 13,
+      power: 0.24,
+      casing: true,
+    }),
+    jam: Object.freeze({
+      color: Object.freeze([1, 1, 1, 0.72]),
+      widthPx: 17,
+      power: 0.28,
+      casing: true,
+    }),
+  }),
+  crt: Object.freeze({
+    free: Object.freeze({
+      color: Object.freeze([0, 1, 0.4, 0.34]),
+      widthPx: 12,
+      power: 0.3,
+      casing: true,
+    }),
+    slow: Object.freeze({
+      color: Object.freeze([1, 179 / 255, 0, 0.52]),
+      widthPx: 14,
+      power: 0.3,
+      casing: true,
+    }),
+    jam: Object.freeze({
+      color: Object.freeze([1, 59 / 255, 48 / 255, 0.7]),
+      widthPx: 17,
+      power: 0.3,
+      casing: true,
+    }),
+  }),
+});
+
+/** Low-tier single-primitive solid line fallback (no glow shader, no casing, no pulse). */
+export const LOW_TIER_LINE_SPEC = Object.freeze({
+  normal: Object.freeze({
+    free: Object.freeze({
+      color: Object.freeze(hexColor('#2ecc71', 0.5)),
+      widthPx: 4,
+    }),
+    slow: Object.freeze({
+      color: Object.freeze(hexColor('#f0b23e', 0.65)),
+      widthPx: 4,
+    }),
+    jam: Object.freeze({
+      color: Object.freeze(hexColor('#e05252', 0.8)),
+      widthPx: 5,
+    }),
+  }),
+  mono: Object.freeze({
+    free: Object.freeze({
+      color: Object.freeze([0.45, 0.45, 0.45, 0.5]),
+      widthPx: 4,
+    }),
+    slow: Object.freeze({
+      color: Object.freeze([0.7, 0.7, 0.7, 0.65]),
+      widthPx: 4,
+    }),
+    jam: Object.freeze({ color: Object.freeze([1, 1, 1, 0.85]), widthPx: 5 }),
+  }),
+  crt: Object.freeze({
+    free: Object.freeze({
+      color: Object.freeze([0, 1, 0.4, 0.55]),
+      widthPx: 4,
+    }),
+    slow: Object.freeze({
+      color: Object.freeze([1, 179 / 255, 0, 0.7]),
+      widthPx: 4,
+    }),
+    jam: Object.freeze({
+      color: Object.freeze([1, 59 / 255, 48 / 255, 0.85]),
+      widthPx: 5,
+    }),
+  }),
+});
+
+/** Jam glow set-level alpha modulation: 0.89 + 0.11 * sin(now / 260). */
+export const JAM_GLOW_PULSE_BASE = 0.89;
+export const JAM_GLOW_PULSE_AMP = 0.11;
 
 // ─── Jam-viz prototype (live mode only — see 2026-07-21 design doc) ────────
 /**

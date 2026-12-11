@@ -1,7 +1,9 @@
+import { clamp, toRadians } from '../../geo/vector.js';
 import * as Cesium from 'cesium';
 import { CCTV_OVERLAY_SOURCE_ID } from '../../data/cctvCards.js';
 import { viewerBehind } from '../../render/cesium/viewers.js';
 import { trafficPlaneSpec } from './projection.js';
+import { projectPoint } from '../../data/cctvFootprint.js';
 import {
   isOwnerRemovalRefusal,
   noteOwnerRemovalRefusal,
@@ -57,8 +59,10 @@ export function createThumbnails({
     if (cached && cached.key === key && now < cached.until) return cached.hitM;
     let hitM = null;
     try {
-      const { toRad, clamp, safeNumber } = parts.model;
-      const pitchRad = toRad(clamp(safeNumber(camera.pitchDeg, -17), -89, 89));
+      const { safeNumber } = parts.model;
+      const pitchRad = toRadians(
+        clamp(safeNumber(camera.pitchDeg, -17), -89, 89),
+      );
       const horizontal = Math.cos(pitchRad);
       const carto = new Cesium.Cartographic();
       hitM = parts.geometry.sightLineGroundHitM({
@@ -70,7 +74,7 @@ export function createThumbnails({
         // read is not clear for the part that was not.
         maxM: Math.max(1, safeNumber(camera.rangeM, 700)),
         heightAt: (distanceM) => {
-          const at = parts.model.projectPoint(
+          const at = projectPoint(
             camera.lat,
             camera.lon,
             camera.headingDeg,
@@ -127,14 +131,14 @@ export function createThumbnails({
         // known.
         const from = direction?.onRoad ? road : camera;
         const along = direction ? direction.alongDeg : camera.headingDeg;
-        const at = parts.model.projectPoint(
+        const at = projectPoint(
           from.lat,
           from.lon,
           along,
           direction?.ambiguous ? 0 : near.forwardM,
         );
         const ahead = direction
-          ? parts.model.projectPoint(at.lat, at.lon, along, 40)
+          ? projectPoint(at.lat, at.lon, along, 40)
           : null;
         // The loaded terrain under that point when there is any, else the
         // mount's ground.
@@ -362,7 +366,7 @@ export function createThumbnails({
       recheckAt: nowMs + 2000,
     };
     if (Number.isFinite(alignment.bearingDeg)) {
-      const ahead = parts.model.projectPoint(
+      const ahead = projectPoint(
         alignment.lat,
         alignment.lon,
         alignment.bearingDeg,

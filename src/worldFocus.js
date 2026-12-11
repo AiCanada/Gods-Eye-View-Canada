@@ -2,7 +2,7 @@
  * One-click camera transfer for layer-owned world targets.
  */
 import { WGS84, toRadians } from './geo/index.js';
-import { findCamera } from './render/rendererOf.js';
+import { findCamera, findQuery } from './render/rendererOf.js';
 import { flyKeepingView } from './data/clickSelect.js';
 
 export const WORLD_FOCUS_REQUEST_EVENT = 'gev:world-request-focus';
@@ -58,20 +58,14 @@ export function requestWorldFocus(detail, eventTarget = globalThis.window) {
   return true;
 }
 
-/** Register one listener and return an idempotent disposer. */
-export function registerWorldFocusRequestListener(eventTarget, listener) {
-  if (
-    !eventTarget?.addEventListener ||
-    !eventTarget?.removeEventListener ||
-    typeof listener !== 'function'
-  )
-    return () => {};
-  eventTarget.addEventListener(WORLD_FOCUS_REQUEST_EVENT, listener);
+/** Register one listener for `eventName` and return an idempotent disposer. */
+export function registerFocusRequestListener(eventTarget, eventName, listener) {
+  eventTarget.addEventListener(eventName, listener);
   let disposed = false;
   return () => {
     if (disposed) return;
     disposed = true;
-    eventTarget.removeEventListener(WORLD_FOCUS_REQUEST_EVENT, listener);
+    eventTarget.removeEventListener(eventName, listener);
   };
 }
 
@@ -79,8 +73,6 @@ export function registerWorldFocusRequestListener(eventTarget, listener) {
 export function routeWorldFocusRequest(event, runExplicitFocus, fly) {
   const detail = event?.detail;
   if (!isValidWorldFocusTarget(detail)) return false;
-  if (typeof runExplicitFocus !== 'function' || typeof fly !== 'function')
-    return false;
   return runExplicitFocus(detail, () => fly(detail));
 }
 
@@ -91,6 +83,8 @@ export function routeWorldFocusRequest(event, runExplicitFocus, fly) {
  * the view it has now (`keptViewFrom`). Any other is framed by its kind
  * (`WORLD_FOCUS_FRAMING`); a target's own `rangeM`, past the framed radius,
  * stands the camera off that far instead (a target larger than its kind).
+ * A clicked target's `selection` ({layerId, id}) names it as the selected
+ * thing, so a second click where it was still finds it during the slide.
  */
 export function flyToWorldTarget(viewer, target = {}) {
   const camera = findCamera(viewer);
@@ -104,6 +98,7 @@ export function flyToWorldTarget(viewer, target = {}) {
       camera,
       target.position,
       target.durationSec > 0 ? target.durationSec : undefined,
+      { selection: target.selection ?? null, query: findQuery(viewer) },
     )
   )
     return true;

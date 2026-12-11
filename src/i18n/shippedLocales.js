@@ -1,0 +1,20 @@
+/** Shipped locales; order does not matter. Adding one: docs/TRANSLATORS.md. */
+export const LOCALES = Object.freeze([
+  'en',
+  'ar',
+  'de',
+  'es',
+  'fr',
+  'fr-CA',
+  'he',
+  'it',
+  'iu',
+  'ja',
+  'pt',
+  'ru',
+  'sv',
+  'uk',
+  'zh-CN',
+  'zh-Hant',
+  'egy',
+]);

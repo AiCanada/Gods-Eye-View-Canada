@@ -169,8 +169,10 @@ test('video plays only when its camera is clicked, and one clip address serves o
   // (isVideoFeedCamera covers isVideoFeedType(normalizeFeedType(feedType)).)
   assert.ok(client.includes('isVideoFeedCamera(record.camera) ||'));
   assert.equal(client.includes('fetchCardFrameFromVideo'), false);
-  // Only an explicit activation (a click) may start a video; an automatic one paints a note.
-  assert.ok(client.includes("if (mode === 'video' && _videoPlayCameraId !== record.camera.id) {"));
+  // Only an explicit activation (a click) may start a video, or the card or
+  // dock that shows it (upstream's shared decoder); an automatic one paints a note.
+  assert.ok(client.includes('const videoPlayAllowed = (id) => _videoPlayCameraId === id ||'));
+  assert.ok(client.includes("if (mode === 'video' && !videoPlayAllowed(record.camera.id)) {"));
   assert.ok(client.includes("runtime.idleNote = 'VIDEO · CLICK THE CAMERA TO PLAY';"));
   assert.ok(client.includes('if (explicit && _videoPlayCameraId !== cameraId) {'));
   // Once played, the last picture it showed is its thumbnail ("no current picture: show the prior one").

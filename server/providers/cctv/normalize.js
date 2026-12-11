@@ -4,27 +4,12 @@ import {
 } from '../../../src/sources/cctvTypes.js';
 export { normalizeFeedType, isVideoFeedType };
 import { directionToHeading } from '../../../src/data/directionText.js';
+import { fnv1a } from '../../../src/data/fnv1a.js';
 import { CCTV_CACHE_BUSTER_PARAMS, US_COORDINATE_BOX } from './constants.js';
 import { FRAME_RESOLVERS, normalizeFrameHosts } from './frame-resolver.js';
 
 /** Shared by every camera that lists no extra frame hosts (almost all). */
 const NO_FRAME_HOSTS = Object.freeze([]);
-/**
- * FNV-1a 32-bit hash of a string, used to derive deterministic pseudo-random
- * values (e.g. hue for synthetic SVG billboards, fallback heading angles).
- *
- * @param {string} text
- * @returns {number} Unsigned 32-bit hash.
- */
-export function hashSeed(text) {
-  let h = 2166136261 >>> 0; // FNV offset basis
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619); // FNV prime
-  }
-  return h >>> 0;
-}
-
 /**
  * Escape special XML/HTML characters for safe embedding in SVG text nodes.
  *
@@ -409,6 +394,17 @@ export function isLikelyNorwayCoordinate(lat, lon) {
   );
 }
 
+/** Iceland, with slack for the coast and the offshore islands near it. */
+export function isLikelyIcelandCoordinate(lat, lon) {
+  return (
+    isPlausibleLatLon(lat, lon) &&
+    lat >= 63.0 &&
+    lat <= 66.7 &&
+    lon >= -25.0 &&
+    lon <= -13.0
+  );
+}
+
 export function isLikelyFinlandCoordinate(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
   return lat >= 59.5 && lat <= 70.5 && lon >= 19 && lon <= 32;
@@ -447,7 +443,7 @@ export function fintrafficCameraName(stationName, stationId, presetId) {
  * @returns {number} Heading in degrees [0..360).
  */
 export function fallbackHeadingFromId(cameraId) {
-  return (hashSeed(String(cameraId)) % 16) * 22.5;
+  return (fnv1a(String(cameraId)) % 16) * 22.5;
 }
 
 /**

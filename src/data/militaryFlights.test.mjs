@@ -48,6 +48,7 @@ const FULL_INFO = {
   rawLat: 31.05,
   rawLon: -97.03,
   altitudeFt: 28000,
+  renderAltitudeM: 8574.4,
   speedMps: 231.5,
   track: 92.1,
   verticalRateMps: 5.08,
@@ -71,6 +72,7 @@ test('military analyst record: full record maps every contract field', () => {
     lat: 31.05,
     lon: -97.03,
     altitudeM: 28000 * 0.3048,
+    renderAltitudeM: 8574.4,
     speedMps: 231.5,
     heading: 92.1,
     verticalRateMps: 5.08,
@@ -155,7 +157,10 @@ test('military first update forwards caller cancellation into the feed request',
 test('nonempty adsb.lol payload with zero usable rows cannot prove share target absence', async () => {
   _setTrackedMilitaryRefreshStateForTest({
     icao24: 'ae1234',
-    entity: withEntityRecord({}, { labelModel: { title: 'WARM', details: [] } }),
+    entity: withEntityRecord(
+      {},
+      { labelModel: { title: 'WARM', details: [] } },
+    ),
     icon: { show: false },
     iconLayer: { show: true, remove() {} },
     viewer: { camera: { positionCartographic: null }, scene: {} },
@@ -191,7 +196,10 @@ test('nonempty adsb.lol payload with zero usable rows cannot prove share target 
 
 test('military poll refreshes tracked callsign/altitude/kts and marks a missed poll STALE', async () => {
   const icao24 = 'ae01ce';
-  const entity = withEntityRecord({}, { labelModel: { title: 'OLD', details: [] } });
+  const entity = withEntityRecord(
+    {},
+    { labelModel: { title: 'OLD', details: [] } },
+  );
   const billboard = {
     position: Cesium.Cartesian3.fromDegrees(-97.0, 31.0, 8_000),
     color: Cesium.Color.WHITE,
@@ -255,8 +263,14 @@ test('military poll refreshes tracked callsign/altitude/kts and marks a missed p
   try {
     await militaryFlightsLayer.update(viewer);
     assert.equal(readEntityRecord(entity)?.labelModel.title, 'RCH451');
-    assert.match(readEntityRecord(entity)?.labelModel.details.join(' · '), /28000 ft/);
-    assert.match(readEntityRecord(entity)?.labelModel.details.join(' · '), /400 kt/);
+    assert.match(
+      readEntityRecord(entity)?.labelModel.details.join(' · '),
+      /28000 ft/,
+    );
+    assert.match(
+      readEntityRecord(entity)?.labelModel.details.join(' · '),
+      /400 kt/,
+    );
 
     await militaryFlightsLayer.update(viewer);
     assert.match(readEntityRecord(entity)?.labelModel.title, /STALE/);
@@ -272,7 +286,10 @@ test('cached military snapshots retain their observation time and expose stale f
   const viewer = { camera: { positionCartographic: null }, scene: {} };
   _setTrackedMilitaryRefreshStateForTest({
     icao24: 'ae01ce',
-    entity: withEntityRecord({}, { labelModel: { title: 'RCH451', details: [] } }),
+    entity: withEntityRecord(
+      {},
+      { labelModel: { title: 'RCH451', details: [] } },
+    ),
     icon: {
       position: Cesium.Cartesian3.fromDegrees(-97, 31, 8000),
       show: false,
@@ -521,7 +538,10 @@ test('real military track path creates no native label and publishes every cache
     assert.equal(entry.protected, true);
     assert.equal(entry.paintLane, 'tracked');
     assert.equal(entry.title, readEntityRecord(entity)?.labelModel.title);
-    assert.deepEqual(entry.details, readEntityRecord(entity)?.labelModel.details);
+    assert.deepEqual(
+      entry.details,
+      readEntityRecord(entity)?.labelModel.details,
+    );
 
     const display = followedOf(viewer)?.position(Date.now());
     assert.ok(display, 'the follow target must seed the frame cache');
@@ -659,6 +679,36 @@ test('real military track path creates no native label and publishes every cache
     assert.equal(
       militaryFlightsLayer.getParams().selectedMilitaryTrackingId,
       'late005',
+    );
+
+    // A low aircraft selected: the ground under it is asked for at once.
+    const asked = [];
+    globalThis.fetch = async (...request) => {
+      asked.push(JSON.stringify(request));
+      return { ok: false };
+    };
+    _addMilitaryTrackingCandidateForTest({
+      icao24: 'low001',
+      icon: {
+        ...billboard,
+        position: Cesium.Cartesian3.fromDegrees(-80.321, 26.654, 30),
+      },
+      meta: {
+        ...FULL_INFO,
+        callsign: 'LOW1',
+        rawLat: 26.654,
+        rawLon: -80.321,
+        renderAltitudeM: 30,
+      },
+      history: [],
+    });
+    assert.equal(
+      militaryFlightsLayer.trackById('low001', { origin: 'user' }),
+      true,
+    );
+    assert.ok(
+      asked.some((request) => /26\.654/.test(request)),
+      `the ground under a low selected aircraft is asked for: ${asked}`,
     );
   } finally {
     militaryFlightsLayer.stopTracking();
@@ -1011,7 +1061,10 @@ test('the military tracked descriptor publishes the reported vertical rate', () 
   const seedRate = (verticalRateMps) =>
     _setTrackedMilitaryRefreshStateForTest({
       icao24: 'ae7f01',
-      entity: withEntityRecord({}, { labelModel: { title: 'TEST', details: [] } }),
+      entity: withEntityRecord(
+        {},
+        { labelModel: { title: 'TEST', details: [] } },
+      ),
       icon: {
         position: Cesium.Cartesian3.fromDegrees(-97.0, 31.0, 8_000),
         color: Cesium.Color.WHITE,
@@ -1044,4 +1097,14 @@ test('the military tracked descriptor publishes the reported vertical rate', () 
       `vertical rate ${String(missing)} must publish as null`,
     );
   }
+});
+
+test('military analyst record: a position in doubt is marked, and only then', () => {
+  const plain = mapAnalystRecord('ae01ce', FULL_INFO);
+  assert.equal(Object.hasOwn(plain, 'positionUnconfirmed'), false);
+  const doubt = mapAnalystRecord('ae01ce', {
+    ...FULL_INFO,
+    positionUnconfirmed: true,
+  });
+  assert.equal(doubt.positionUnconfirmed, true);
 });

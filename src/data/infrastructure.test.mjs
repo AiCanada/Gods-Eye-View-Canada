@@ -236,7 +236,7 @@ test('two viewers use their supplied contexts and dispose independently', async 
   assert.equal(hosts[0].records.size, 0);
   assert.equal(hosts[1].records.size, 1);
   assert.equal(instances[0].fake.liveSets().length, 0);
-  assert.equal(instances[1].fake.liveSets().length, 6);
+  assert.equal(instances[1].fake.liveSets().length, 7);
 });
 
 test('consumer build includes only infrastructure code and resolves assets under a non-root base', async () => {
@@ -267,6 +267,9 @@ test('consumer build includes only infrastructure code and resolves assets under
   // renderer bound draws once the caller has loaded
   // `./render/cesium/unbound`.
   assert.deepEqual(sources.map((id) => id.split('/').at(-1)).sort(), [
+    'analystRecordLimit.js',
+    // The Atlas tier resolvers `atlasTiers` reads (pure, no imports).
+    'atlasMarkers.js',
     'color.js',
     'contextGeometry.js',
     'dispatcher.js',
@@ -287,7 +290,11 @@ test('consumer build includes only infrastructure code and resolves assets under
     'rhumb.js',
     'scenePick.js',
     'sensorPick.js',
+    // The sensor styles' lens and aperture, which a pick maps a click through.
+    'sensorWarp.js',
+    'spatialHierarchy.js',
     'sphere.js',
+    'spriteOrder.js',
     'styleStages.js',
     'vector.js',
   ]);
