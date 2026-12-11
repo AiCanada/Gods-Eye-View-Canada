@@ -2304,3 +2304,167 @@ test('Omnibar keeps an Ask question until Chat accepts it', async (t) => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(input.value, '');
 });
+
+// God's Eye View Canada: the LOCATION shortcuts the dock's retired tray held
+// (the pinned landmark, LAST / 2ND LAST, the saved security sites) lead the
+// empty field's strips. Placeholder names, as the location tests use.
+const SHORTCUTS = [
+  {
+    id: 'shortcut:poi:saintjohn:1',
+    name: 'Rapid Falls DZ',
+    title: 'Rapid Falls DZ · Saint John Danger Zone',
+    role: 'pinned',
+    target: {
+      type: 'poi',
+      cityId: 'saintjohn',
+      poiIndex: 1,
+      name: 'Rapid Falls DZ',
+    },
+  },
+  {
+    id: 'shortcut:last',
+    name: 'LAST · Saint John City Market DZ',
+    title: 'Last location selected: Saint John City Market DZ',
+    role: 'last',
+    target: {
+      type: 'poi',
+      cityId: 'saintjohn',
+      poiIndex: 2,
+      name: 'Saint John City Market DZ',
+    },
+  },
+  {
+    id: 'shortcut:site:private-site-home',
+    name: '🏠 Home',
+    title: 'Home security: Home',
+    role: 'site',
+    target: { type: 'site', siteId: 'private-site-home', name: '🏠 Home' },
+  },
+];
+
+function shortcutOmnibar(t) {
+  const fixture = omnibarFixture(t);
+  const chosen = [];
+  fixture.controls.onShortcut = (entry) => chosen.push(entry.id);
+  fixture.controls.setShortcuts(SHORTCUTS);
+  return { ...fixture, chosen };
+}
+
+const chipParts = (chip) => ({
+  icon: chip.querySelector('.ui-icon').textContent,
+  name: chip.textContent
+    .slice(chip.querySelector('.ui-icon').textContent.length)
+    .trim(),
+  title: chip.getAttribute('title'),
+});
+
+test('God’s Eye View Canada: the empty field leads with the LOCATION shortcuts, a click flies there, and typing puts them away', async (t) => {
+  const { $, input, type, chosen } = shortcutOmnibar(t);
+  input.focus();
+  await nextTick();
+  const strip = $('.omnibar-strip--shortcuts');
+  assert.equal(strip === null, false);
+  assert.equal(strip.getAttribute('aria-label'), 'LOCATION');
+  assert.equal(
+    strip.querySelector('.omnibar-strip__title').textContent,
+    'LOCATION',
+  );
+  const chips = [...strip.querySelectorAll('.omnibar-strip__chip')];
+  assert.deepEqual(chips.map(chipParts), [
+    {
+      icon: 'star',
+      name: 'Rapid Falls DZ',
+      title: 'Rapid Falls DZ · Saint John Danger Zone',
+    },
+    {
+      icon: 'history',
+      name: 'LAST · Saint John City Market DZ',
+      title: 'Last location selected: Saint John City Market DZ',
+    },
+    { icon: 'videocam', name: '🏠 Home', title: 'Home security: Home' },
+  ]);
+  chips[2].click();
+  await nextTick();
+  assert.deepEqual(chosen, ['shortcut:site:private-site-home']);
+  assert.equal($('#gev-omnibar-list') === null, true, 'the field closes');
+  await type('Tor');
+  assert.equal(
+    $('.omnibar-strip--shortcuts') === null,
+    true,
+    'a typed line has no shortcuts',
+  );
+  await type('');
+  assert.equal(
+    $('.omnibar-strip--shortcuts') === null,
+    false,
+    'an emptied field shows them again',
+  );
+});
+
+test('God’s Eye View Canada: the arrow keys walk the LOCATION shortcuts and the strip below them as one row', async (t) => {
+  const { $, pinia, input, key, chosen } = shortcutOmnibar(t);
+  const rows = [
+    {
+      id: 'local-dams',
+      name: 'Dams',
+      enabled: true,
+      module: {
+        getNearbyContextPoints() {
+          throw new Error('point snapshot unavailable');
+        },
+        getAnalystRecords: () => [
+          { id: 'dam', name: 'Dam in view', lat: 0, lon: 0 },
+        ],
+      },
+    },
+  ];
+  const cards = useEntityCardStore(pinia);
+  cards.connect({
+    dataManager: () => ({
+      getAll: () => rows,
+      layers: new Map(rows.map((row) => [row.id, row])),
+      isEnabled: (id) => rows.some((row) => row.id === id),
+    }),
+    askText() {},
+  });
+  cards.setView({
+    center: { lat: 0, lon: 0 },
+    heightM: 20_000_000,
+    rect: { west: -1, east: 1, south: -1, north: 1 },
+  });
+  input.focus();
+  await nextTick();
+  const chips = [...document.querySelectorAll('.omnibar-strip__chip')];
+  assert.deepEqual(
+    chips.map((chip) => chip.id),
+    [
+      'gev-omnibar-chip-0',
+      'gev-omnibar-chip-1',
+      'gev-omnibar-chip-2',
+      'gev-omnibar-chip-3',
+    ],
+  );
+  assert.equal(
+    chipParts(chips[3]).name,
+    'Dam in view',
+    'the in-view strip follows the shortcuts',
+  );
+  const current = () => input.getAttribute('aria-activedescendant') || '';
+  for (
+    let step = 0;
+    step < 6 && !current().startsWith('gev-omnibar-chip-');
+    step++
+  )
+    await key('ArrowUp');
+  assert.equal(current(), 'gev-omnibar-chip-0');
+  for (let step = 0; step < 3; step++) await key('ArrowRight');
+  assert.equal(current(), 'gev-omnibar-chip-3');
+  assert.equal($('#gev-omnibar-chip-3').classList.contains('focused'), true);
+  await key('ArrowRight');
+  assert.equal(current(), 'gev-omnibar-chip-0', 'the row wraps round');
+  await key('ArrowLeft');
+  await key('ArrowLeft');
+  assert.equal(current(), 'gev-omnibar-chip-2');
+  await key('Enter');
+  assert.deepEqual(chosen, ['shortcut:site:private-site-home']);
+});

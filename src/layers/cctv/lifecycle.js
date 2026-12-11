@@ -704,6 +704,8 @@ export function createLifecycle({
      */
     disable() {
       layerState._enabled = false;
+      // Switched back on later, it opens near the view, not the launch's place.
+      layerState._openingPlace = null;
       if (layerState._areaRequest) {
         if (!layerState._areaRequest.seeded)
           layerState._pendingAreaPoint = layerState._areaRequest.point;
@@ -750,6 +752,8 @@ export function createLifecycle({
       try {
         const point = parts.area.locationSwitchPoint(event?.point);
         if (!point) return undefined;
+        // A place someone selected takes over from the launch's.
+        layerState._openingPlace = null;
         if (!layerState._enabled || !layerState._viewer) {
           layerState._pendingAreaPoint = point;
           return undefined;
@@ -765,6 +769,22 @@ export function createLifecycle({
         );
         return undefined;
       }
+    },
+
+    /**
+     * God's Eye View Canada: the place a launch opens on, the launch city's
+     * first landmark (the Saint John Danger Zone). The first camera area to
+     * land, when it covers the place, selects the camera with a still nearest
+     * it instead of the one nearest the view (settleOpeningCamera in
+     * area.js), unless a camera was picked or deselected, NEAREST was
+     * pressed, or another place was selected first. Set before init (the
+     * launch marks its city before any layer starts), it is kept by init;
+     * switching the layer off, a location switch, or null forgets it. Never
+     * throws.
+     * @param {{lat:number, lon:number}|null} point
+     */
+    setOpeningPlace(point) {
+      layerState._openingPlace = parts.area.locationSwitchPoint(point);
     },
 
     /**
@@ -909,6 +929,7 @@ export function createLifecycle({
       clearRuntimeState();
       layerState._viewer = null;
       layerState._enabled = false;
+      layerState._openingPlace = null;
       layerState._activeCameraId = null;
       layerState._autoHopSuspended = false;
       layerState._locationSwitching = false;

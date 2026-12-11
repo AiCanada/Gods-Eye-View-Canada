@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { getLocale, t, tn, translateKnown } from '../../../i18n/index.js';
+import { getLocale, t, tl, tn, translateKnown } from '../../../i18n/index.js';
 import { exclusiveSurfaceActive } from '../../../exclusiveSurfaces.js';
 import { airportCanLead, createOmnibar, drawAsked, escapeRegExp, readLine, VILLAGES } from '../../omnibarRows.js';
 import { CALLSIGN, RETIRED_PANEL_TARGETS } from '../../omnibarIntent.js';
@@ -138,7 +138,6 @@ const active = computed({
 // its chips, Enter picks one, and Down goes back to the list.
 const inStrip = ref(false);
 const chipIndex = ref(0);
-const stripChips = ref(null);
 // The layers are read again when the field gains focus and after a choice
 // (which may switch one), not on every keystroke.
 const layerRevision = ref(0);
@@ -590,6 +589,37 @@ const strip = computed(() => {
   return all.length ? { title, chips: all } : null;
 });
 
+// God's Eye View Canada: the LOCATION shortcuts the dock's retired tray held
+// (the pinned landmark, LAST / 2ND LAST and the saved security sites), in a
+// strip of their own above the others while the field is empty. The location
+// navigation names them (src/ui/locationShortcuts.js, English everywhere).
+const shortcutIcon = (role) => (role === 'pinned' ? 'star' : role === 'site' ? 'videocam' : 'history');
+const shortcutStrip = computed(() => {
+  if (query.value.trim()) return null;
+  const chips = (locationView.value?.shortcuts || []).map((entry) => ({
+    key: `shortcut:${entry.id}`,
+    kind: 'shortcut',
+    shortcutId: entry.id,
+    icon: shortcutIcon(entry.role),
+    name: entry.name,
+    title: entry.title,
+  }));
+  return chips.length ? { title: tl('LOCATION'), chips } : null;
+});
+// The strips in order, each with where its chips start among them all: the
+// arrow keys walk them as one row of chips.
+const strips = computed(() => {
+  const rows = [];
+  let offset = 0;
+  for (const [key, row] of [['shortcuts', shortcutStrip.value], ['places', strip.value]]) {
+    if (!row) continue;
+    rows.push({ ...row, key, offset });
+    offset += row.chips.length;
+  }
+  return rows;
+});
+const stripChipList = computed(() => strips.value.flatMap((row) => row.chips));
+
 /**
  * Fly to a place by its coordinates, as a looked-up place row does. Only the
  * coordinates go: with its name, "Paris, Texas" would fly to the city
@@ -639,6 +669,12 @@ function chooseChip(chip, { viaKey = false } = {}) {
   if (chip.kind === 'draw-stop') {
     if (drawView.value?.active) display.act('toggleDraw');
     reset();
+    return;
+  }
+  // God's Eye View Canada: a LOCATION shortcut flies as its tray pill did.
+  if (chip.kind === 'shortcut') {
+    locationStore.controls?.chooseShortcut(chip.shortcutId);
+    reset({ blur: !keepsFocus(viaKey) });
     return;
   }
   let deferredPoi = false;
@@ -944,7 +980,7 @@ const defaultRow = computed(() => built.value.defaultIndex);
 
 // While voice is on the list gives way to the waveform: it is not open, and
 // Enter runs nothing.
-const open = computed(() => focused.value && !dismissed.value && !voiceOn.value && (items.value.length > 0 || Boolean(strip.value)));
+const open = computed(() => focused.value && !dismissed.value && !voiceOn.value && (items.value.length > 0 || strips.value.length > 0));
 
 // Recent chips from the bundled packs credit Wikidata.
 watch(
@@ -1381,18 +1417,18 @@ function enterStrip() {
     busy.value = false;
   }
   inStrip.value = true;
-  chipIndex.value = Math.min(chipIndex.value, strip.value.chips.length - 1);
+  chipIndex.value = Math.min(chipIndex.value, stripChipList.value.length - 1);
   showChip();
 }
 function showChip() {
   nextTick(() =>
-    stripChips.value?.children[chipIndex.value]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }),
+    document.getElementById(`gev-omnibar-chip-${chipIndex.value}`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }),
   );
 }
 
 function onKeydown(event) {
   if (event.isComposing || event.keyCode === 229 || exclusiveSurfaceActive()) return;
-  const chips = strip.value?.chips || [];
+  const chips = stripChipList.value;
   if (inStrip.value && !chips.length) inStrip.value = false;
   if (inStrip.value && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     event.preventDefault();
@@ -1568,7 +1604,7 @@ onUpdated(() => followFocus());
 // Chips come and go as the text changes; the arrow keys stay on one that is
 // there, and leave the strip when it empties.
 watch(
-  () => strip.value?.chips.length || 0,
+  () => stripChipList.value.length,
   (count) => {
     if (!count) {
       inStrip.value = false;
@@ -1622,18 +1658,19 @@ watch(
     <div v-show="showResults" ref="results" class="omnibar-results" :class="{ 'has-feedback': showFeedback }">
       <p id="omnibar-error" v-show="showFeedback" role="alert">{{ feedback }}</p>
     <ul v-if="open" id="gev-omnibar-list" class="omnibar-list" role="listbox" :aria-label="t('Suggestions')">
-      <li v-if="strip" class="omnibar-strip" role="group" :aria-label="strip.title">
-        <span class="omnibar-strip__title" aria-hidden="true">{{ strip.title }}</span>
-        <div ref="stripChips" class="omnibar-strip__chips" role="presentation" @wheel="onStripWheel">
+      <li v-for="row in strips" :key="row.key" class="omnibar-strip" :class="`omnibar-strip--${row.key}`" role="group" :aria-label="row.title">
+        <span class="omnibar-strip__title" aria-hidden="true">{{ row.title }}</span>
+        <div class="omnibar-strip__chips" role="presentation" @wheel="onStripWheel">
           <UiButton
-            v-for="(chip, index) in strip.chips"
-            :id="`gev-omnibar-chip-${index}`"
+            v-for="(chip, index) in row.chips"
+            :id="`gev-omnibar-chip-${row.offset + index}`"
             :key="chip.key"
             tabindex="-1"
             class="omnibar-strip__chip"
-            :class="{ active: chip.pressed, focused: inStrip && index === chipIndex }"
+            :class="{ active: chip.pressed, focused: inStrip && row.offset + index === chipIndex }"
             role="option"
-            :aria-selected="String(inStrip && index === chipIndex)"
+            :title="chip.title"
+            :aria-selected="String(inStrip && row.offset + index === chipIndex)"
             :aria-current="chip.pressed ? 'true' : undefined"
             @mousedown.prevent
             @click="chooseChip(chip)"

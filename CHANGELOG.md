@@ -1,5 +1,15 @@
 # Changelog
 
+- The Omnibar offers the dock's old LOCATION pills again: with the field
+  empty, a LOCATION strip leads with the pinned Rapid Falls landmark, LAST and
+  2ND LAST, and the saved home and business security sites, each flying where
+  its pill did; the arrow keys walk it and the strip below as one row. CCTV
+  opens on Saint John's Danger Zone camera at launch again: the launch hands
+  its landmark to the layer, and the first camera area to land selects the
+  camera with a still nearest it rather than the one nearest the view (since
+  True up 467 the eye stands about 3 km back from the landmark, where the
+  Coast Guard's Saint John Range camera is nearer), unless a camera was picked
+  or deselected, NEAREST pressed or another place selected first.
 - Upstream merge of 2,017 commits (upstream's 0.4.0 "Ask the Globe, Ride a
   Satellite, Tell a Story" and the fixes after it: the CCTV, Street Level,
   Radio, Weather, News and Recent Imagery panels folded into Context, with

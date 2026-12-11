@@ -7783,7 +7783,12 @@ of the browser's time zone, looking straight down. That lookup falls back to a
 preferred language's region, then to the default start view, and runs in the
 browser (`src/homeCountry.js` and `src/data/homeCountries.js`). A host with no
 start view of its own still flies from the planet to Saint John
-(`flyToStartupLocation`).
+(`flyToStartupLocation`). Marking the launch city hands its first landmark to
+CCTV (`setOpeningPlace`): the first camera area to land selects the camera
+with a still nearest it, Saint John's Danger Zone camera, not the one nearest
+the view's eye, unless a camera was picked or deselected, NEAREST pressed or
+another place selected first (`settleOpeningCamera` in
+`src/layers/cctv/area.js`).
 
 Once the startup restore settles and at least one second has passed, the
 loading text fades and the logo glides to the centre. The eye grows past the
@@ -10765,7 +10770,14 @@ presets are in Visual; exclusive modes keep their layouts.
 The field offers places, latitude/longitude and grid coordinates, named map
 entities, and layer controls. The strip can show cities and landmarks,
 nearby small places from the bundled Wikidata packs, selected items and
-drawing shapes. The cities of a state or country are those inside its
+drawing shapes. God's Eye View Canada: with the field empty, a LOCATION
+strip leads, holding the pills the dock's retired tray held: the pinned Rapid
+Falls landmark, LAST and 2ND LAST (the two places selected before the current
+one) and the saved home and business security sites, each flying where its
+pill did (`setShortcuts` and `chooseShortcut` in `src/ui/locationControls.js`,
+fed by `src/ui/locationNavigation.js`; the names come from the English-only
+`src/ui/locationShortcuts.js` and `src/privateSiteLocations.js`). The arrow
+keys walk it and the strip below it as one row of chips. The cities of a state or country are those inside its
 extent and in its country (by the ISO code Photon returns); with only one of
 the two known, that one decides. Selecting a
 guided result highlights the existing app controls. "Show me how", "how do

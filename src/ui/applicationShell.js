@@ -527,6 +527,8 @@ export class StyleManager extends ShellFacade {
         militaryAwarenessLayer: services.militaryAwarenessLayer,
         rocketLaunchesLayer: services.rocketLaunchesLayer,
         flyToLandmark: services.flyToLandmark,
+        // God's Eye View Canada: the launch tells CCTV where it opens.
+        cctvLayer: services.cctvLayer,
       },
       operations: {
         _publishLocation: (view) =>

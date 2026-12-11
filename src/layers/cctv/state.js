@@ -313,6 +313,9 @@ export function createState({ services }) {
   layerState._areaDefaultPending = false;
   /** An arrival wanted a destination camera before its area landed: `{lat, lon}`. */
   layerState._areaCameraOwed = null;
+  /** God's Eye View Canada: the place a launch opens on, `{lat, lon}`, until
+   * the first area lands (setOpeningPlace). Kept across init. */
+  layerState._openingPlace = null;
   /** Counts explicit deselects, so an older NEAREST intent cannot undo a newer one. */
   layerState._deselectSerial = 0;
   /** Bumped whenever the record set or a camera's feed changes (memoizes uiState().cameras). */

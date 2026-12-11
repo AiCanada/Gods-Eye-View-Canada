@@ -148,6 +148,7 @@ export class LocationNavigation {
       onSearch: (query) => this._locationLookup.run(query),
       onSearchEdit: () => this._setLocationSearchError(null),
       onReset: () => this.resetToGlobeView({ fullReset: true }),
+      onShortcut: (entry) => this.chooseLocationShortcut(entry),
     });
     // The new lookup's reset settles a replaced lookup's search through the
     // new controls, so it subscribes once they are in place.
@@ -159,7 +160,7 @@ export class LocationNavigation {
     this._connectLocation?.(this._locationControls);
     this._connectGlobeReset?.(this._locationControls);
     // God's Eye View Canada: the selections behind the pinned / LAST /
-    // 2ND LAST shortcuts.
+    // 2ND LAST shortcuts, which the Omnibar offers with the saved sites.
     this._locationHistory = loadLocationHistory();
     this._refreshLocationShortcuts();
   }
@@ -167,8 +168,8 @@ export class LocationNavigation {
   /**
    * God's Eye View Canada: the saved home and business security sites, each
    * `{id, name, title, kind, label, lat, lon}`. They were LOCATION pills in
-   * the dock's tray, which upstream retired (the Omnibar searches); the list,
-   * flyToPrivateSite() and the shortcuts stay here for a surface to offer.
+   * the dock's tray, which upstream retired; the Omnibar now offers them
+   * after the pinned / LAST / 2ND LAST shortcuts while its field is empty.
    * @param {Array<object>} entries
    * @returns {void}
    */
@@ -189,7 +190,10 @@ export class LocationNavigation {
     return this._locationShortcuts || [];
   }
 
-  /** Rebuild the pinned / LAST / 2ND LAST shortcuts. */
+  /**
+   * Rebuild the pinned / LAST / 2ND LAST shortcuts and hand them, the saved
+   * sites after them, to the controls the Omnibar renders.
+   */
   _refreshLocationShortcuts() {
     const { CITY_POIS } = this.services;
     this._locationShortcuts = buildLocationShortcuts({
@@ -197,6 +201,16 @@ export class LocationNavigation {
       history: this._locationHistory || [],
       siteIds: new Set(this._privateSiteLocations?.keys() || []),
     });
+    this._locationControls?.setShortcuts([
+      ...this._locationShortcuts,
+      ...[...(this._privateSiteLocations?.values() || [])].map((site) => ({
+        id: `shortcut:site:${site.id}`,
+        name: site.name,
+        title: site.title || site.name,
+        role: 'site',
+        target: { type: 'site', siteId: site.id, name: site.name },
+      })),
+    ]);
   }
 
   /** Remember a selection so it can come back as LAST / 2ND LAST. */
@@ -382,16 +396,19 @@ export class LocationNavigation {
 
   /**
    * Mark a preset city as the current location without flying; the launch
-   * fly-in owns the camera. Unknown ids are ignored.
+   * fly-in owns the camera. Unknown ids are ignored. God's Eye View Canada:
+   * CCTV opens on the camera nearest the city's first landmark (Saint John's
+   * Danger Zone camera), not the one nearest the view.
    * @param {string} locationId - CITY_POIS id.
    * @returns {void}
    */
   markActiveLocation(locationId) {
-    const { CITY_POIS } = this.services;
+    const { CITY_POIS, cctvLayer } = this.services;
     if (!CITY_POIS?.[locationId]) return;
     this._setActiveLocation(locationId);
     this._activePoiIndex = 0;
     this._currentPoi = CITY_POIS[locationId].pois[0];
+    cctvLayer?.setOpeningPlace?.(this._currentPoi);
   }
 
   _setActiveLocation(locationId) {

@@ -49,6 +49,7 @@ test('the controls present no landmarks, error or lookup at first', () => {
     searching: false,
     searchOrigin: null,
     orbit: null,
+    shortcuts: [],
   });
   f.controls.setSearchError('Not found');
   assert.equal(f.view().searchError, 'Not found');
@@ -127,4 +128,43 @@ test('a lookup records who ran it, and editing clears only the Omnibar’s error
     ['search', 'Rome'],
     ['edit'],
   ]);
+});
+test('God’s Eye View Canada: the LOCATION shortcuts are presented in order and a chosen one reaches onShortcut', () => {
+  const chosen = [];
+  const f = fixture({ onShortcut: (entry) => chosen.push(entry) });
+  const pinned = {
+    id: 'shortcut:poi:a:1',
+    name: 'Second',
+    title: 'Second · City A',
+    role: 'pinned',
+    target: { type: 'poi', cityId: 'a', poiIndex: 1, name: 'Second' },
+  };
+  const site = {
+    id: 'shortcut:site:private-site-home',
+    name: '🏠 Home',
+    role: 'site',
+    target: { type: 'site', siteId: 'private-site-home', name: '🏠 Home' },
+  };
+  f.controls.setShortcuts([pinned, site]);
+  assert.deepEqual(f.view().shortcuts, [
+    {
+      id: 'shortcut:poi:a:1',
+      name: 'Second',
+      title: 'Second · City A',
+      role: 'pinned',
+    },
+    {
+      id: 'shortcut:site:private-site-home',
+      name: '🏠 Home',
+      title: '🏠 Home',
+      role: 'site',
+    },
+  ]);
+  f.controls.chooseShortcut('shortcut:site:private-site-home');
+  f.controls.chooseShortcut('shortcut:gone');
+  assert.deepEqual(chosen, [site], 'only a shortcut on show runs');
+  f.controls.destroy();
+  f.controls.chooseShortcut('shortcut:poi:a:1');
+  f.controls.setShortcuts([]);
+  assert.deepEqual(chosen, [site], 'destroyed controls choose nothing');
 });

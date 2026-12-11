@@ -718,6 +718,7 @@ export function createArea({ state: layerState, services, parts, source }) {
    */
 
   function settleAreaCamera(request) {
+    if (settleOpeningCamera(request)) return;
     if (
       !layerState._enabled ||
       layerState._activeCameraId ||
@@ -763,6 +764,52 @@ export function createArea({ state: layerState, services, parts, source }) {
       parts.projection.startProjectionLoop();
       parts.presentation.notifyListeners();
     }
+  }
+
+  /**
+   * God's Eye View Canada: the first area to land after a launch opens on the
+   * camera with a still nearest the launch's landmark (setOpeningPlace), not
+   * the one nearest the view: Saint John opens on its Danger Zone camera. It
+   * takes the place of enable's default (picked as that is: selected, its
+   * plane shown, not activated) or of a camera a settled move re-opened near
+   * the view, and later settled moves leave it. A camera someone picked or
+   * deselected, or a NEAREST intent, stands. The place is forgotten once any
+   * area lands, covering it or not.
+   * @param {Object} request - The applied area request.
+   * @returns {boolean} Whether the opening camera was picked.
+   */
+
+  function settleOpeningCamera(request) {
+    const place = layerState._openingPlace;
+    if (!place || !layerState._enabled || layerState._locationSwitching)
+      return false;
+    layerState._openingPlace = null;
+    const active = layerState._activeCameraId;
+    if (
+      request?.nearest ||
+      layerState._autoHopSuspended ||
+      (active && !layerState._openingCameraProvisional) ||
+      (!active && !layerState._areaDefaultPending) ||
+      !cctvAreaCovers(layerState._area, place)
+    )
+      return false;
+    const id = parts.navigation.nearestStillCameraId(place);
+    if (!id) return false;
+    if (active) {
+      if (id !== active) parts.selection.setActiveCamera(id, { opening: true });
+      layerState._openingCameraProvisional = false;
+      return true;
+    }
+    layerState._areaDefaultPending = false;
+    layerState._activeCameraId = id;
+    const record = parts.selection.getActiveRecord();
+    parts.projection.ensureProjectionRuntime(record);
+    parts.frames.refreshProjectionImage(record, true);
+    parts.rendering.refreshCoverageStyles();
+    parts.cards.refreshAmbientCards();
+    parts.projection.startProjectionLoop();
+    parts.presentation.notifyListeners();
+    return true;
   }
 
   /**
@@ -1035,8 +1082,10 @@ export function createArea({ state: layerState, services, parts, source }) {
   function beginLocationSwitch(to) {
     layerState._locationSwitching = true;
     layerState._locationSwitchStartedAt = Date.now();
-    // A camera an earlier arrival still owed belongs to the place being left.
+    // A camera an earlier arrival still owed belongs to the place being left,
+    // as does the launch's opening camera.
     layerState._areaCameraOwed = null;
+    layerState._openingPlace = null;
     const point = locationSwitchPoint(to);
     const nearIds = new Set(
       cctvRecordsWithinKm(

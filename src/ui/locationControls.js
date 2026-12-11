@@ -18,6 +18,7 @@ export class LocationControls {
     onSearch,
     onSearchEdit,
     onReset,
+    onShortcut = null,
     publish = () => {},
     doc = document,
   }) {
@@ -29,9 +30,14 @@ export class LocationControls {
       onSearch,
       onSearchEdit,
       onReset,
+      onShortcut,
       publish,
       doc,
     });
+    // God's Eye View Canada: the LOCATION shortcuts the dock's retired tray
+    // held (the pinned landmark, LAST / 2ND LAST, the saved security sites),
+    // which the Omnibar shows while its field is empty.
+    this.shortcuts = [];
     this.removers = [];
     this.destroyed = false;
     this.poiCity = null;
@@ -81,6 +87,12 @@ export class LocationControls {
       searching: this.searching,
       searchOrigin: this.searchOrigin,
       orbit: this.orbit && { ...this.orbit },
+      shortcuts: this.shortcuts.map(({ id, name, title, role }) => ({
+        id,
+        name,
+        title: title || name,
+        role: role || null,
+      })),
     };
   }
   /** Look a place up, flying to it when found. */
@@ -110,6 +122,22 @@ export class LocationControls {
   choosePoi(index) {
     if (!this.destroyed && this.poiCity !== null)
       this.onPoi(this.poiCity, index);
+  }
+  /**
+   * God's Eye View Canada: the LOCATION shortcuts, in order. Replaces any
+   * shown before; choosing one calls `onShortcut(entry)`.
+   * @param {Array<{id: string, name: string, title?: string, role?: string, target: object}>} entries
+   */
+  setShortcuts(entries = []) {
+    if (this.destroyed) return;
+    this.shortcuts = Array.isArray(entries) ? [...entries] : [];
+    this.present();
+  }
+  /** A LOCATION shortcut was chosen, by its id. */
+  chooseShortcut(id) {
+    if (this.destroyed) return;
+    const entry = this.shortcuts.find((item) => item.id === id);
+    if (entry) this.onShortcut?.(entry);
   }
   /** Show `cityId`'s landmarks. */
   showPois(cityId) {
