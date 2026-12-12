@@ -252,6 +252,15 @@ export function installEntityContext({
     // The store updates before the rail's aria-pressed value renders.
     if (!isOpen() && button && button.getAttribute('aria-pressed') !== 'true')
       button.click();
+    // God's Eye View Canada keeps upstream's icon rail off (PANEL_ICON_RAIL in
+    // src/ui/applicationShell.js) and every open box open beside the others:
+    // with no rail item, Context's own box shows the card, as the item's
+    // press would. A folded box unfolds; an open one comes to the front.
+    else if (!button) {
+      if (isOpen()) chrome.act('raise', 'global-context-panel');
+      else if (chrome.panels['global-context-panel']?.collapsed)
+        chrome.act('toggle', 'global-context-panel');
+    }
     if (reveal) revealContext?.();
   }
 

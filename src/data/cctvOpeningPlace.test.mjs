@@ -159,3 +159,52 @@ test('NEAREST before the area lands picks by the view, not the launch place', as
   await waitFor(() => idle() && activeId() !== null);
   assert.equal(activeId(), 'by-the-eye');
 });
+
+/** Each camera the layer publishes as active, and whether it said it was its own. */
+function watchActivations(t) {
+  const seen = [];
+  let last = null;
+  const stop = cctvLayer.subscribe((state) => {
+    const id = state.activeCameraId ?? null;
+    if (id && id !== last) seen.push({ id, own: state.openingCamera });
+    last = id;
+  });
+  t.after(stop);
+  return seen;
+}
+
+// cctvPresentation announces a newly active camera as someone's pick, which
+// opens its card in Context, unless the layer publishes it as its own
+// opening camera. The first area's default and the launch camera are the
+// layer's own: a launch leaves Context as it was.
+test('the first area’s default is published as the layer’s own camera, not a pick', async (t) => {
+  serve(t);
+  primeLayer(t, {
+    viewer: makeViewer(EYE),
+    billboards: makeBillboards(),
+    enabled: false,
+  });
+  const seen = watchActivations(t);
+  cctvLayer.enable();
+  await waitFor(idle);
+  assert.deepEqual(seen, [{ id: 'by-the-eye', own: true }]);
+});
+
+test('the launch camera is published as the layer’s own camera, not a pick', async (t) => {
+  serve(t);
+  primeLayer(t, {
+    viewer: makeViewer(EYE),
+    billboards: makeBillboards(),
+    enabled: false,
+  });
+  const seen = watchActivations(t);
+  cctvLayer.setOpeningPlace(LANDMARK);
+  cctvLayer.enable();
+  await waitFor(idle);
+  assert.equal(seen.at(-1)?.id, 'by-the-landmark');
+  assert.deepEqual(
+    seen.filter(({ own }) => own !== true),
+    [],
+    'no camera the launch chose reads as a pick',
+  );
+});

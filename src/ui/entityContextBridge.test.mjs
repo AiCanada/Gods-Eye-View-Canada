@@ -3109,6 +3109,73 @@ test('a camera opened from a Context row keeps Context in front and is selected 
   assert.equal(button.getAttribute('aria-pressed'), 'true');
 });
 
+// God's Eye View Canada keeps upstream's icon rail off (PANEL_ICON_RAIL in
+// src/ui/applicationShell.js), so a pick has no rail item to press: it
+// unfolds Context's own box, as the item's press would, and brings an open
+// box to the front of any box over it.
+test('with no icon rail, a pick unfolds Context’s own box or brings it to the front', (t) => {
+  assert.equal(
+    document.querySelector('[data-rail-item="global-context-panel"]'),
+    null,
+  );
+  const viewer = { scene: { pick: () => null, drillPick: () => [] } };
+  const input = fakeInput(viewer);
+  const cameras = [
+    { id: 'cam-a', name: 'A', lat: 30.2, lon: -97.7 },
+    { id: 'cam-b', name: 'B', lat: 30.3, lon: -97.7 },
+  ];
+  let activeCameraId = null;
+  const cctv = {
+    id: 'cctv',
+    name: 'Cameras',
+    enabled: true,
+    module: {
+      getUIState: () => ({ activeCameraId, cameras }),
+      getAnalystRecords: () => cameras,
+      findByQuery: (id) => cameras.find((camera) => camera.id === id),
+      selectCamera(cameraId) {
+        activeCameraId = cameraId;
+      },
+    },
+  };
+  const pinia = createPinia();
+  const chrome = usePanelChromeStore(pinia);
+  const toggles = [];
+  const raises = [];
+  const owner = chrome.connect({
+    toggle(id) {
+      toggles.push(id);
+      chrome.publish(owner, id, { collapsed: !chrome.panels[id]?.collapsed });
+    },
+    raise: (id) => raises.push(id),
+  });
+  chrome.publish(owner, 'global-context-panel', { collapsed: true });
+  const dataManager = {
+    isEnabled: (id) => id === 'cctv',
+    layers: new Map([['cctv', cctv]]),
+    getAll: () => [cctv],
+  };
+  const disconnect = installEntityContext({
+    viewer,
+    getDataManager: () => dataManager,
+    pinia,
+  });
+  t.after(() => {
+    disconnect();
+    input.destroy();
+  });
+  const store = useEntityCardStore(pinia);
+  assert.equal(store.select({ layerId: 'cctv', id: 'cam-a' }), true);
+  assert.equal(store.card?.key, 'cctv:cam-a');
+  assert.deepEqual(toggles, ['global-context-panel'], 'the folded box unfolds');
+  assert.deepEqual(raises, [], 'unfolding raises it already');
+  assert.equal(chrome.panels['global-context-panel'].collapsed, false);
+  assert.equal(store.select({ layerId: 'cctv', id: 'cam-b' }), true);
+  assert.equal(store.card?.key, 'cctv:cam-b');
+  assert.deepEqual(toggles, ['global-context-panel'], 'an open box stays open');
+  assert.deepEqual(raises, ['global-context-panel'], 'and comes to the front');
+});
+
 const countAnswer = (count) => ({
   counts: [{ layerId: 'flights', count, at: 10 }],
 });

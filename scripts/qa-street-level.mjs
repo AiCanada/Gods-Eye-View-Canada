@@ -478,12 +478,22 @@ const waitForCoverage = (page) =>
 const press = (page, selector) =>
   page.$eval(selector, (control) => control.click());
 
+/**
+ * The control that opens or folds a panel: its icon-rail item, else (God's
+ * Eye View Canada keeps upstream's icon rail off, PANEL_ICON_RAIL in
+ * src/ui/applicationShell.js) the collapse button in its own header.
+ */
+const panelControl = async (page, id) =>
+  (await page.$(`[data-rail-item="${id}"]`))
+    ? `[data-rail-item="${id}"]`
+    : `#${id} .panel-collapse-btn`;
+
 /** Open Data Layers and wait for the Street Level toggle. */
 async function openStreetLevelRow(page) {
   const collapsed = await page.$eval('#data-panel', (node) =>
     node.classList.contains('collapsed'),
   );
-  if (collapsed) await press(page, '[data-rail-item="data-panel"]');
+  if (collapsed) await press(page, await panelControl(page, 'data-panel'));
   await page.waitForSelector(LAYER_TOGGLE, { visible: true, timeout: 10_000 });
 }
 
@@ -895,7 +905,7 @@ async function main() {
             node.classList.contains('collapsed'),
           );
           if (!collapsed)
-            await press(page, '[data-rail-item="global-context-panel"]');
+            await press(page, await panelControl(page, 'global-context-panel'));
           await page.waitForSelector(`${CONTEXT_PANEL}.collapsed`);
           // Fixtures answer lookups for the photo sequence only.
           const line = await findPickUntil(

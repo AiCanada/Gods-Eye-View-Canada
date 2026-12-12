@@ -103,6 +103,13 @@ export function createTrafficHarness(t, { height = 3200 } = {}) {
     apis: ['setTimeout', 'setInterval', 'Date'],
     now: 1_000_000,
   });
+  // The road pass slices its work by performance.now() and yields between
+  // slices on a timer (src/layers/traffic/surface.js). MockTimers leaves that
+  // clock real, so a slow runner spent its slices sooner and needed more
+  // ticks than a test gives, and a load finished after the test had looked.
+  // Read on the mocked clock it stands still between ticks, as on any
+  // machine fast enough for one tick.
+  t.mock.method(performance, 'now', () => Date.now());
   const calls = { tiles: [], overpass: [] };
   const failing = { tiles: false, overpass: false, tile: () => false };
   const options = { overpassConfigured: true };

@@ -1,10 +1,16 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { t } from '../../i18n/index.js';
-import { panelEdge, panelSide, togglePanelEdge } from '../panelEdge.js';
+import {
+  panelEdge,
+  panelEdgeAvailable,
+  panelSide,
+  togglePanelEdge,
+} from '../panelEdge.js';
 
 // A panel header's edge switch: it slides this side's panels over their rail
 // to the screen edge, and back. The side comes from the column the panel is in.
+// With no rail to slide over there is no switch (panelEdgeAvailable).
 const button = ref(null);
 const side = ref('left');
 const on = computed(() => panelEdge.value[side.value]);
@@ -33,6 +39,7 @@ const label = computed(() =>
 
 <template>
   <button
+    v-if="panelEdgeAvailable"
     ref="button"
     type="button"
     class="ui-panel-edge panel-edge-btn"

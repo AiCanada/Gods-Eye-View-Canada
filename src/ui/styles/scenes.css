@@ -596,6 +596,12 @@ html:not([lang='en']) #scene-panel .scene-controls .scene-btn {
   visibility: visible;
 }
 
+/* God's Eye View Canada shows a folded box as its header strip (upstream's
+   icon rail, which stands for folded panels there, is off): nothing else in a
+   folded Data Layers or Tools box is drawn, whatever upstream adds to them
+   (the Smart layers row, the Tools sections). */
+#data-panel.collapsed .data-panel-inner > :not(.panel-header),
+#utilities-panel.collapsed .utilities-panel-inner > :not(.panel-header),
 #data-panel.collapsed .data-toggle-list,
 #data-panel.collapsed .data-library-footer,
 #sst-panel.collapsed .sst-panel-inner > :not(.panel-header),

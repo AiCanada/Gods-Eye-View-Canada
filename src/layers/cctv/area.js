@@ -754,15 +754,19 @@ export function createArea({ state: layerState, services, parts, source }) {
         parts.navigation.nearestStillCameraId(viewerPoint()) ||
         parts.navigation.nearestStillCameraId(request.point);
       if (!id) return;
-      layerState._areaDefaultPending = false;
-      layerState._activeCameraId = id;
-      const record = parts.selection.getActiveRecord();
-      parts.projection.ensureProjectionRuntime(record);
-      parts.frames.refreshProjectionImage(record, true);
-      parts.rendering.refreshCoverageStyles();
-      parts.cards.refreshAmbientCards();
-      parts.projection.startProjectionLoop();
-      parts.presentation.notifyListeners();
+      // The layer's own default, as enable()'s is, not someone's pick: it is
+      // published quietly, so Context keeps its card (cctvPresentation).
+      parts.navigation.quietly(() => {
+        layerState._areaDefaultPending = false;
+        layerState._activeCameraId = id;
+        const record = parts.selection.getActiveRecord();
+        parts.projection.ensureProjectionRuntime(record);
+        parts.frames.refreshProjectionImage(record, true);
+        parts.rendering.refreshCoverageStyles();
+        parts.cards.refreshAmbientCards();
+        parts.projection.startProjectionLoop();
+        parts.presentation.notifyListeners();
+      });
     }
   }
 
@@ -800,15 +804,19 @@ export function createArea({ state: layerState, services, parts, source }) {
       layerState._openingCameraProvisional = false;
       return true;
     }
-    layerState._areaDefaultPending = false;
-    layerState._activeCameraId = id;
-    const record = parts.selection.getActiveRecord();
-    parts.projection.ensureProjectionRuntime(record);
-    parts.frames.refreshProjectionImage(record, true);
-    parts.rendering.refreshCoverageStyles();
-    parts.cards.refreshAmbientCards();
-    parts.projection.startProjectionLoop();
-    parts.presentation.notifyListeners();
+    // The launch's own camera, not someone's pick: published quietly, so
+    // Context keeps its card (cctvPresentation).
+    parts.navigation.quietly(() => {
+      layerState._areaDefaultPending = false;
+      layerState._activeCameraId = id;
+      const record = parts.selection.getActiveRecord();
+      parts.projection.ensureProjectionRuntime(record);
+      parts.frames.refreshProjectionImage(record, true);
+      parts.rendering.refreshCoverageStyles();
+      parts.cards.refreshAmbientCards();
+      parts.projection.startProjectionLoop();
+      parts.presentation.notifyListeners();
+    });
     return true;
   }
 

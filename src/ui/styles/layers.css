@@ -277,6 +277,13 @@
 #right-context-rail #global-context-panel.collapsed .panel-header {
   margin: 0;
 }
+/* Folded, Context is a header strip like the boxes around it (upstream's icon
+   rail, which stands for a folded panel there, is off in this fork). Its
+   search and expand buttons act on the open panel, and in the strip they
+   squeezed the CONTEXT title to nothing, leaving a box with no name. */
+#right-context-rail #global-context-panel.collapsed .context-dock-btn {
+  display: none;
+}
 #right-context-rail.layout-focus {
   height: var(--right-stack-max-height);
 }

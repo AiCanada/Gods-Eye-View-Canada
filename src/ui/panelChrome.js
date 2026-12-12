@@ -82,6 +82,7 @@ export class PanelChrome {
     this._chromeToken = store.connect({
       toggle: (panelId) => this._togglePanel(panelId),
       reveal: (panelId) => this._revealPanel?.(panelId),
+      raise: (panelId) => this.raiseOpenPanel(panelId),
     });
     this._cockpitPanelRestore = null;
     this._cockpitContextCollapsedForDataPanel = false;
@@ -269,6 +270,20 @@ export class PanelChrome {
    */
   _shownPanel(panelEl) {
     return this._chromeStore.panels[panelEl.id] ?? readPanelState(panelEl);
+  }
+
+  /**
+   * Bring an open box to the front of the boxes it overlaps, as a press on it
+   * would. God's Eye View Canada keeps every open box open beside the others
+   * (owner rulings 2026-09-27 and 2026-10-06), so an open box can sit behind
+   * another; a folded box is left alone, as opening it raises it.
+   * @param {string} panelId DOM id of the box.
+   */
+  raiseOpenPanel(panelId) {
+    if (this._disposed || !this._disclosurePanelIds?.has(panelId)) return;
+    const panel = document.getElementById(panelId);
+    if (panel && !this._shownPanel(panel).collapsed)
+      this._panelLayout?.raisePanel?.(panelId);
   }
 
   _buildSharePanelState() {

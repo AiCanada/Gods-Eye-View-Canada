@@ -36,6 +36,11 @@ export const PHONE_TAB_SHELL = false;
  * upstream wrote them.
  */
 export const PANEL_ICON_RAIL = false;
+import { setPanelEdgeAvailable } from './panelEdge.js';
+// With no rail, a panel header's edge switch (upstream's "move panels over the
+// rail, to the edge") has nothing to move over: it goes, and an edge choice
+// stored earlier stops shifting boxes out of the column (panelEdge.js).
+setPanelEdgeAvailable(PANEL_ICON_RAIL);
 import { VisualSettings } from './visualSettings.js';
 import { NavigationController } from './navigationController.js';
 import { ShareRestoration } from './shareRestoration.js';
@@ -1533,12 +1538,16 @@ export class StyleManager extends ShellFacade {
   }
 
   /**
-   * Bring a panel into view on a phone, where the rails show only as tab
-   * sheets: opens the sheet that holds it. Does nothing above 720px.
+   * Bring a panel into view. An open box comes to the front of any box it
+   * overlaps: God's Eye View Canada keeps every open box open beside the
+   * others (owner rulings 2026-09-27 and 2026-10-06), so one can sit behind
+   * another. On a phone, where the rails show only as tab sheets, the sheet
+   * that holds it opens too.
    * @param {string} panelId - DOM id of the panel.
    * @returns {void}
    */
   revealPanel(panelId) {
+    this._panelChrome?.raiseOpenPanel?.(panelId);
     if (!globalThis.matchMedia?.(MOBILE_SHELL_MEDIA_QUERY)?.matches) return;
     const sheet = sheetForPanelId(panelId);
     if (sheet) this._mobileShell?.setSheet(sheet);

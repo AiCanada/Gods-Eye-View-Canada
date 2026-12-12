@@ -4,7 +4,11 @@ import { shallowRef } from 'vue';
 /**
  * @typedef {object} PanelChromeHandlers
  * @property {(panelId: string) => void} toggle A collapse button's click.
- * @property {(panelId: string) => void} reveal Bring a panel's phone sheet forward.
+ * @property {(panelId: string) => void} reveal Bring a panel into view: an
+ *   open one to the front of the boxes it overlaps, and on a phone its sheet
+ *   forward.
+ * @property {(panelId: string) => void} raise Bring an open panel to the front
+ *   of the boxes it overlaps.
  */
 
 /**

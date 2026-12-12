@@ -327,6 +327,36 @@ test('PanelChrome takes clicks only once initialized, and detaches on destroy', 
   );
 });
 
+// God's Eye View Canada keeps every open box open beside the others (owner
+// rulings 2026-09-27 and 2026-10-06): a raise brings an open box to the front
+// of any box over it, and leaves a folded one, which opening raises anyway.
+test('raise brings an open box to the front and leaves a folded one', () => {
+  document.body.innerHTML = `
+    <div id="global-context-panel"></div>
+    <div id="data-panel" class="collapsed"></div>
+    <div id="cctv-panel"></div>`;
+  const store = usePanelChromeStore(createPinia());
+  const chrome = panelChrome(store);
+  const raised = [];
+  chrome._panelLayout.raisePanel = (id) => raised.push(id);
+  store.act('raise', 'global-context-panel');
+  assert.deepEqual(raised, [], 'no raises before the chrome is initialized');
+  chrome._disclosurePanelIds = new Set(['global-context-panel', 'data-panel']);
+  chrome._presentPanel('global-context-panel', { collapsed: false });
+  chrome._presentPanel('data-panel', { collapsed: true });
+  store.act('raise', 'global-context-panel');
+  store.act('raise', 'data-panel');
+  store.act('raise', 'cctv-panel');
+  assert.deepEqual(raised, ['global-context-panel']);
+  chrome.destroy();
+  store.act('raise', 'global-context-panel');
+  assert.deepEqual(
+    raised,
+    ['global-context-panel'],
+    'a destroyed owner raises nothing',
+  );
+});
+
 test('a remounted chrome starts from its own states, not one left behind', () => {
   document.body.innerHTML = '<div id="scene-panel"></div>';
   const store = usePanelChromeStore(createPinia());

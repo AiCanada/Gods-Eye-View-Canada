@@ -16,13 +16,33 @@ function read() {
 
 export const panelEdge = ref(read());
 
+/**
+ * Whether there is a rail for the panels to slide over. God's Eye View Canada
+ * keeps upstream's icon rail off (PANEL_ICON_RAIL in applicationShell.js), and
+ * there the switch moved only the boxes no other rule pinned (Visual and
+ * Context went 48 px right, out of line with the column, over the boxes
+ * beside them): without a rail the switch is not shown and a choice stored
+ * earlier moves nothing. The choice itself stays stored.
+ */
+export const panelEdgeAvailable = ref(true);
+
 function apply() {
   const body = globalThis.document?.body;
   if (!body) return;
-  body.classList.toggle('panels-edge-left', panelEdge.value.left);
-  body.classList.toggle('panels-edge-right', panelEdge.value.right);
+  const available = panelEdgeAvailable.value;
+  body.classList.toggle('panels-edge-left', available && panelEdge.value.left);
+  body.classList.toggle(
+    'panels-edge-right',
+    available && panelEdge.value.right,
+  );
 }
 apply();
+
+/** Offer the switch, or take it away with every effect it has. */
+export function setPanelEdgeAvailable(available) {
+  panelEdgeAvailable.value = Boolean(available);
+  apply();
+}
 
 /** Which side a panel element sits on, from the column it is in. */
 export function panelSide(element) {

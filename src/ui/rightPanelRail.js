@@ -353,18 +353,26 @@ export function layoutRightPanelRail({
   }
 
   // Owner ruling, 2026-09-28, matching the left lane: an open box floats over
-  // the tactical HUD at both ends instead of sharing a corridor squeezed
-  // between HUD furniture, and open boxes may cover one another. Only the map
-  // attribution still bounds the lane. Radio never floats — it stays in the
-  // flow under the Scenes tab where the owner put it (ruling of 2026-09-27) —
-  // and neither does a box with no painted rectangle, which is what keeps
-  // Cockpit's hidden rail out of this mode.
+  // the tactical HUD instead of sharing a corridor squeezed between HUD
+  // furniture, and open boxes may cover one another. The map attribution
+  // still bounds the lane, and so does the top-right row (STORIES, the active
+  // style, the clock and readouts): the folded tabs lead this column, and
+  // lifted over that row they covered its buttons and readouts (owner,
+  // 2026-12-11: the right side's tabs overlap). The column rises to just
+  // under the row, and the open boxes float over the HUD below it, down to
+  // the bottom inset. Radio never floats — it stays in the flow under the
+  // Scenes tab where the owner put it (ruling of 2026-09-27) — and neither
+  // does a box with no painted rectangle, which is what keeps Cockpit's
+  // hidden rail out of this mode.
+  const topRowRects = obstacleRects.filter(
+    (rect) => rect.bottom <= viewportHeight * 0.5,
+  );
   const overlapLayout = resolveHudRailLayout({
     viewportHeight,
     panelHeight: naturalHeight,
     laneLeft: stackRect.left,
     laneRight: stackRect.right,
-    obstacles: attributionRects,
+    obstacles: [...topRowRects, ...attributionRects],
     baseTop: viewportHeight * PANEL_OVERLAP_VIEWPORT_INSET,
     baseBottom: viewportHeight * (1 - PANEL_OVERLAP_VIEWPORT_INSET),
     gap: safeGap,

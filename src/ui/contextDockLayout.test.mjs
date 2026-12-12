@@ -145,3 +145,50 @@ test('without its search field, Context scrolls a focused card just below the he
   );
   assert.doesNotMatch(padding, /34px/);
 });
+
+// God's Eye View Canada shows a folded Context as a header strip in the right
+// column (upstream's icon rail, which stands for it there, is off). Its search
+// and expand buttons act on the open panel; in the strip they squeezed the
+// CONTEXT title to nothing, leaving a box with no name.
+test('folded in the right column, Context shows its name: its search and expand buttons wait for the open panel', (t) => {
+  const strip = (state) =>
+    styleFixture(
+      t,
+      ['controls', 'layers', 'context-dock'],
+      `<div id="right-context-rail">
+        <section id="global-context-panel" class="ui-panel panel-collapsible ${state}">
+          <div class="global-context-panel-inner ui-scroll">
+            <div class="ui-panel__head panel-header">
+              <button class="ui-panel__title panel-title context-title-open">CONTEXT</button>
+              <span class="panel-divider"></span>
+              <button class="context-dock-btn context-search-toggle">search</button>
+              <button class="context-dock-btn context-expand">open_in_full</button>
+            </div>
+          </div>
+        </section>
+      </div>`,
+    );
+  const folded = strip('collapsed');
+  assert.notEqual(folded('.context-title-open').display, 'none');
+  assert.equal(folded('.context-search-toggle').display, 'none');
+  assert.equal(folded('.context-expand').display, 'none');
+});
+
+test('open in the right column, Context keeps its search and expand buttons', (t) => {
+  const open = styleFixture(
+    t,
+    ['controls', 'layers', 'context-dock'],
+    `<div id="right-context-rail">
+      <section id="global-context-panel" class="ui-panel panel-collapsible">
+        <div class="global-context-panel-inner ui-scroll">
+          <div class="ui-panel__head panel-header">
+            <button class="context-dock-btn context-search-toggle">search</button>
+            <button class="context-dock-btn context-expand">open_in_full</button>
+          </div>
+        </div>
+      </section>
+    </div>`,
+  );
+  assert.equal(open('.context-search-toggle').display, 'grid');
+  assert.equal(open('.context-expand').display, 'grid');
+});

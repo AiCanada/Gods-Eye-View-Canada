@@ -508,6 +508,56 @@ for (const side of ['left', 'right']) {
   });
 }
 
+// Owner, 2026-12-11 ("right side on main screen tabs overlap"): lifted to the
+// top of the screen, the right column's folded tabs covered STORIES, the
+// active style and the clock. With a box open the column rises only to just
+// under that row; the open box still floats over the HUD below it.
+test('an overlapping right rail stops under the top-right row and floats over the bottom HUD', () => {
+  const f = fixture('right');
+  const stories = element('stories', {
+    top: 33,
+    height: 34,
+    left: 1150,
+    width: 110,
+  });
+  const clock = element('clock', {
+    top: 100,
+    height: 26,
+    left: 1050,
+    width: 300,
+  });
+  const bottomReadout = element('bottom-readout', {
+    top: 820,
+    height: 40,
+    left: 1100,
+  });
+  f.options.obstacles = [stories, clock, bottomReadout];
+  f.run();
+  const closedTop = Number(f.stack.dataset.safeTop);
+  f.expand(f.second, 900);
+  f.run();
+  assert.equal(f.stack.dataset.layoutMode, 'overlap');
+  // Just under the clock row: its bottom (126) and the 10.8 px gap.
+  assert.equal(f.stack.dataset.safeTop, '136.8');
+  assert.ok(Number(f.stack.dataset.safeTop) <= closedTop);
+  // The bottom readout is floated over; only the attribution bounds it.
+  assert.equal(f.stack.dataset.safeBottom, '882.0');
+  // A row the lane does not cross takes nothing: the screen's top inset.
+  stories.rect = { ...stories.rect, left: 600, right: 710 };
+  clock.rect = { ...clock.rect, left: 500, right: 800 };
+  f.run();
+  assert.equal(f.stack.dataset.safeTop, '18.0');
+});
+
+test('an overlapping left rail still takes the whole screen past its top row', () => {
+  const f = fixture('left');
+  f.options.obstacles = [element('title', { top: 30, height: 120, left: 20 })];
+  f.expand(f.second, 900);
+  f.run();
+  assert.equal(f.stack.dataset.layoutMode, 'overlap');
+  assert.equal(Number(f.stack.dataset.safeTopPct), 2);
+});
+
 test('the map attribution still bounds an overlapping left rail', () => {
   const f = fixture('left');
   const credit = element('credit', { top: 820, height: 28 });

@@ -1,5 +1,20 @@
 # Changelog
 
+- The right column is tidy again after the upstream merges. Context starts
+  folded, as it did before (upstream now opens it at launch, which in this
+  column lifted every folded box over the STORIES button and the readouts); a
+  folded Data Layers or Tools box shows only its header strip (upstream's
+  Smart layers row and Tools sections spilled out of it); a folded Context
+  shows its name (its search and expand buttons wait for the open panel);
+  and upstream's switch that slides the panels over its icon rail to the
+  screen edge goes with the rail, which this fork keeps off (a choice stored
+  earlier pushed Visual and Context 48 px out of line, over their
+  neighbours). With a box open, the column rises only to just under the
+  STORIES button, the style and the clock, and the open box floats over the
+  HUD below them. The camera CCTV opens on at launch is the layer's own, not
+  a pick, so it leaves Context as it is. A camera, flight or photo picked on
+  the map unfolds Context, or brings it in front of a box over it, as
+  upstream's icon rail did, and a box brought into view comes to the front.
 - The Omnibar offers the dock's old LOCATION pills again: with the field
   empty, a LOCATION strip leads with the pinned Rapid Falls landmark, LAST and
   2ND LAST, and the saved home and business security sites, each flying where
