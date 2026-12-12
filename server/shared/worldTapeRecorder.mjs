@@ -78,6 +78,9 @@ export function createRecorder({
       const ctx = {
         ...contextFor(adapter),
         now,
+        // A feed that waits within a poll (bikeshare's share of /api/gbfs)
+        // waits on the recorder's own timers.
+        timers,
         state: f.private,
         log,
         signal: controller.signal,

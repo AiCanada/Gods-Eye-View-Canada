@@ -23,6 +23,7 @@ import {
   cctvHostKey,
 } from '../../server/shared/worldTape/feeds/cctv.mjs';
 import { IMAGE_SEARCHES_PER_AREA_DAY } from '../../server/shared/worldTape/feeds/street-level.mjs';
+import { TAPE_GBFS_PER_MINUTE } from '../../server/shared/worldTape/feeds/bikeshare.mjs';
 import { normalizeImagesBbox } from '../../server/providers/mapillary/images.js';
 import {
   MILITARY_LIST_MAX_AGE_MS,
@@ -101,6 +102,29 @@ function context(overrides = {}) {
     ...rest,
     services: { military: NO_MILITARY, ...services },
   };
+}
+
+/**
+ * Timers that fire at once and add up the waits they were asked for: a feed
+ * that paces itself on its poll's timers (bikeshare's share of /api/gbfs)
+ * keeps its pace on the test's time, not the wall clock's. A pace whose
+ * time never moves would wait forever: past any poll's waits, they refuse.
+ */
+function promptTimers() {
+  const timers = {
+    waited: 0,
+    waits: 0,
+    setTimeout(fn, ms) {
+      timers.waits += 1;
+      if (timers.waits > 100) throw new Error('waits that never end');
+      timers.waited += ms;
+      return setImmediate(fn);
+    },
+    clearTimeout(id) {
+      clearImmediate(id);
+    },
+  };
+  return timers;
 }
 
 /** A fetch Response stand-in. */
@@ -944,6 +968,116 @@ test('bikeshare: a station snapshot each poll, positions reread hourly', async (
   );
   assert.equal(urls.filter((url) => url.includes('information')).length, 2);
 });
+
+/** `count` GBFS systems of one station each, and the requests sent to them. */
+function manySystems(count, onRequest = () => {}) {
+  const systems = Array.from({ length: count }, (_, i) => ({
+    id: `system-${i}`,
+    stationInformationUrl: `https://gbfs.example/${i}/station_information.json`,
+    stationStatusUrl: `https://gbfs.example/${i}/station_status.json`,
+  }));
+  return {
+    bikeshare: {
+      systems,
+      async getStations(url, { signal } = {}) {
+        if (signal?.aborted) throw signal.reason;
+        onRequest(url);
+        return url.endsWith('station_information.json')
+          ? {
+              data: {
+                stations: [{ station_id: 's1', lat: 30.26, lon: -97.74 }],
+              },
+            }
+          : {
+              data: {
+                stations: [{ station_id: 's1', num_bikes_available: 2 }],
+              },
+            };
+      },
+    },
+  };
+}
+
+test(
+  "bikeshare: a poll past the tape's share of /api/gbfs waits its turn on the poll's own timers",
+  { timeout: 10_000 },
+  async () => {
+    const timers = promptTimers();
+    // The poll's clock stands still, so its own time is T0 and its waits.
+    const sentAt = [];
+    const services = manySystems(70, () => sentAt.push(T0 + timers.waited));
+    const result = await feed('bikeshare').poll(context({ services, timers }));
+    assert.equal(result.records.length, 70);
+    assert.equal(sentAt.length, 140, 'positions and status for every system');
+    for (let i = TAPE_GBFS_PER_MINUTE; i < sentAt.length; i += 1)
+      assert.ok(
+        sentAt[i] - sentAt[i - TAPE_GBFS_PER_MINUTE] >= MINUTE,
+        `at most ${TAPE_GBFS_PER_MINUTE} requests in the minute up to request ${i}`,
+      );
+    // 140 requests at 60 a minute: two waits of a minute, and no more.
+    assert.ok(
+      timers.waited >= 2 * MINUTE && timers.waited < 3 * MINUTE,
+      `waited ${timers.waited} ms`,
+    );
+  },
+);
+
+test(
+  'bikeshare: a poll cut short while it waits for its share ends at once and asks nothing more',
+  { timeout: 10_000 },
+  async () => {
+    const controller = new AbortController();
+    let asked = 0;
+    const waits = [];
+    // A wait that never ends by itself: the stop arrives while it is pending.
+    const timers = {
+      setTimeout(fn, ms) {
+        waits.push(ms);
+        queueMicrotask(() => controller.abort());
+        return waits.length;
+      },
+      clearTimeout() {},
+    };
+    const services = manySystems(40, () => {
+      asked += 1;
+    });
+    await assert.rejects(
+      feed('bikeshare').poll(
+        context({ services, timers, signal: controller.signal }),
+      ),
+      { name: 'AbortError' },
+    );
+    assert.equal(
+      asked,
+      TAPE_GBFS_PER_MINUTE,
+      "the minute's share, then nothing",
+    );
+    assert.equal(waits.length, 1, 'one wait, cut short');
+  },
+);
+
+test(
+  'bikeshare: a poll stopped between requests starts no wait for its share',
+  { timeout: 10_000 },
+  async () => {
+    const controller = new AbortController();
+    const timers = promptTimers();
+    let asked = 0;
+    // The stop comes with the last request the minute's share allows.
+    const services = manySystems(40, () => {
+      asked += 1;
+      if (asked === TAPE_GBFS_PER_MINUTE) controller.abort();
+    });
+    await assert.rejects(
+      feed('bikeshare').poll(
+        context({ services, timers, signal: controller.signal }),
+      ),
+      { name: 'AbortError' },
+    );
+    assert.equal(asked, TAPE_GBFS_PER_MINUTE);
+    assert.equal(timers.waits, 0, 'no wait begun after the stop');
+  },
+);
 
 test('radio: station metadata once, never a stream address', async () => {
   const station = {
@@ -2674,7 +2808,11 @@ test('the adapters run on the real tool services, through the app API only', asy
   assert.equal(windRecords['ifs prate'], undefined);
   const satellites = await feed('satellites').poll(context({ services }));
   assert.equal(satellites.records[0].norad, 25544);
-  const bikes = await feed('bikeshare').poll(context({ services }));
+  // Every registered system's positions and status at once: past the tape's
+  // share of /api/gbfs, so the poll waits its turn, on timers of the test's.
+  const bikes = await feed('bikeshare').poll(
+    context({ services, timers: promptTimers() }),
+  );
   assert.ok(bikes.records.length > 0);
   const datacenters = await feed('local-datacenters').poll(
     context({ services }),

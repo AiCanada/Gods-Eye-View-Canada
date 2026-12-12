@@ -1,5 +1,14 @@
 # Changelog
 
+- CI's Node jobs finish again. The world tape's bike-share feed kept to its
+  share of /api/gbfs (60 requests a minute) by the wall clock, so its adapter
+  test sat through two real minutes once the registry passed 60 systems at
+  the 2026-12-11 merge; the feed now waits on its poll's own clock and timers
+  (the recorder's, the wall clock in the app), the tests check the share on
+  their own time at once, and a poll stopped while it waits ends then and
+  asks nothing more. The Node jobs get 30 minutes, as the Street Level gate
+  has: their unit tests take 13 to 16 minutes on GitHub's runner, and a
+  slower one cut both short at 20 after the sync with upstream on 2026-12-12.
 - The right column is tidy again after the upstream merges. Context starts
   folded, as it did before (upstream now opens it at launch, which in this
   column lifted every folded box over the STORIES button and the readouts); a

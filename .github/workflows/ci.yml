@@ -16,7 +16,10 @@ jobs:
   verify:
     name: Node ${{ matrix.node }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The unit tests take 13 to 16 minutes on GitHub's 4-CPU runner and the
+    # whole job about 18; a slower runner takes up to two fifths longer, and
+    # 20 minutes cut both Node jobs short there (2026-12-12).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
