@@ -90,6 +90,11 @@ export function createFlightSnapshotRenderer({
       Number.isFinite(pose?.lat) && Number.isFinite(pose?.lon);
     const viewerLatDeg = hasSubpoint ? pose.lat : null;
     const viewerLonDeg = hasSubpoint ? pose.lon : null;
+    // The camera's height: from a whole-globe view no floor is near enough
+    // to be seen, so none is asked for (floorNearEye).
+    const viewerHeightKm = Number.isFinite(pose?.height)
+      ? pose.height / 1000
+      : 0;
     const floorWarmPoints = [];
     // Following the clock, fixes are taken as reported: no quadrant check.
     records.beginSnapshot(
@@ -132,6 +137,7 @@ export function createFlightSnapshotRenderer({
       const { prevMeta, meta, fixEpochMs } = records.receive(observation, {
         viewerLatDeg,
         viewerLonDeg,
+        viewerHeightKm,
         trackedId: flightState._trackedIcao,
         floorWarmPoints,
         followsClock: followsClock(flightState),
@@ -447,6 +453,7 @@ export function createFlightSnapshotRenderer({
         floorWarmPoints,
         viewerLatDeg,
         viewerLonDeg,
+        viewerHeightKm,
       );
 
       // Warm the viewer-proximate low-contact floor cells in one

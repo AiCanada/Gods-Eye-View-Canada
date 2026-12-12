@@ -1016,6 +1016,7 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
   // legacy analyst_query.spotlight, adds vesselCategory and flag to ships,
   // and clarifies kind="region" vs kind="radius" and sortBy field names.
   // run_workflow adds one tool.
+  // find_imagery adds beforeDate (before and after side by side).
   assert.equal(
     crypto
       .createHash('sha256')
@@ -1024,7 +1025,9 @@ test('the voice TOOL SCHEMA matches the pinned contract — the mission mapping 
     // Re-pinned 2026-12-11 for the eighteenth upstream merge: the payload
     // checked leaf by leaf as the fork's old one plus exactly upstream's
     // change (src/voice/actionSchemas.test.mjs).
-    '00a27a945941a7bd27a416b085d5352a63476d45223179a19c0dbd431823bc12',
+    // Re-pinned 2026-12-11 for the nineteenth upstream merge (True up 27):
+    // upstream's find_imagery beforeDate, checked leaf by leaf the same way.
+    '3538c4ebf92b05ef5608e2d55082a8c7fd3d8a24e465650eeceed045bc7777d1',
     'the production voice tool contract changed',
   );
   const legacyTools = structuredClone(GEV_REALTIME_TOOLS).filter(

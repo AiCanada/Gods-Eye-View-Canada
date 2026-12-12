@@ -91,6 +91,14 @@ export function createMilitarySnapshotRenderer({
     // the loop (low airborne contacts only), batch-resolved once after it.
     // Never a fetch inside the loop.
     const _floorWarmPoints = [];
+    // Where the camera is: only floors near it, its height counted, are asked
+    // for (floorNearEye); from a whole-globe view none is.
+    const pose = findCamera(flightState._viewer)?.pose() ?? null;
+    const hasSubpoint =
+      Number.isFinite(pose?.lat) && Number.isFinite(pose?.lon);
+    const viewerHeightKm = Number.isFinite(pose?.height)
+      ? pose.height / 1000
+      : 0;
 
     for (const aircraft of snapshot.records) {
       const icao24 = aircraft.id;
@@ -104,6 +112,10 @@ export function createMilitarySnapshotRenderer({
       const { prevMeta, meta, fixEpochMs } = records.receive(aircraft, {
         observedAtMs: receiptNowMs,
         floorWarmPoints: _floorWarmPoints,
+        viewerLatDeg: hasSubpoint ? pose.lat : null,
+        viewerLonDeg: hasSubpoint ? pose.lon : null,
+        viewerHeightKm,
+        trackedId: flightState._trackedIcao,
         modelOwnsVisual: aircraft.onGround
           ? rendering._modelOwnsVisual(icao24)
           : false,
@@ -305,9 +317,6 @@ export function createMilitarySnapshotRenderer({
     // wait for arrival, and the next poll collects the same cells again. The
     // stale re-floor below only reads warm caches, so it keeps running.
     const floorWork = !locationSwitch?._locationSwitchActive();
-    const pose = findCamera(flightState._viewer)?.pose() ?? null;
-    const hasSubpoint =
-      Number.isFinite(pose?.lat) && Number.isFinite(pose?.lon);
     const viewerLat = hasSubpoint ? pose.lat : undefined;
     const viewerLon = hasSubpoint ? pose.lon : undefined;
     const floorBatch = tracking._floorBatch(

@@ -1,4 +1,4 @@
-import { ERROR_BACKOFF_INTERVAL } from './recordPolicy.js';
+import { ERROR_BACKOFF_INTERVAL, isSimulated } from './recordPolicy.js';
 
 // Marks English the Layers panel translates when it shows the error. Kept
 // local: this module stays free of browser globals (package boundaries).
@@ -159,9 +159,18 @@ export function createIngestion({
               lon: Math.round(Number(query.longitude.toFixed(4)) * 4) / 4,
               radiusKm: Number(regional[1]) * 1.852,
             }
-          : undefined;
+          : // A snapshot of every aircraft says so (null: contract.js).
+            snapshot.loadedCountArea === null
+            ? null
+            : undefined;
       if (!timed) feed._appliedSeq = Math.max(feed._appliedSeq, seq);
       feed._count = accepted.count;
+      // Every aircraft in a snapshot of the world, before any category or
+      // layer hides one: the world's count (layerCounts ownWorldwideCount).
+      feed._worldwideCount =
+        feed._loadedCountArea === null && Array.isArray(snapshot.records)
+          ? countReal(snapshot.records)
+          : null;
       // Freshness belongs to the source snapshot, not the moment this browser
       // received a cached 200 response.
       feed._lastUpdate = sourceEpochMs;
@@ -240,6 +249,7 @@ export function createFlightFeed(source) {
   feed._lastStatus = null;
   feed._lastSource = source?.label || 'Aircraft';
   feed._lastCoverage = 'worldwide upstream snapshot';
+  feed._worldwideCount = null;
   feed._trackingRefreshEpoch = 0;
   // Live polls in the order they started, and the latest one applied.
   feed._acquireSeq = 0;
@@ -252,4 +262,11 @@ export function createFlightFeed(source) {
     coverage: null,
   };
   return feed;
+}
+
+/** Records that are real aircraft: a simulated one is never counted (isSimulated). */
+export function countReal(records) {
+  let count = 0;
+  for (const record of records) if (!isSimulated(record)) count++;
+  return count;
 }

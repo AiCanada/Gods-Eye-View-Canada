@@ -8013,5 +8013,11 @@
   "The workflow stopped with an error.": "𓌃𓅓𓂧𓅱 𓂝𓊢𓂝 𓅓 𓇋𓋴𓃀𓏏.",
   "Failed": "𓂜 𓆓𓂧𓏏",
   "Starting": "𓁷𓂋 𓄂𓏏",
-  "Cancelled": "𓐍𓆩𓂝𓏏𓅱"
+  "Cancelled": "𓐍𓆩𓂝𓏏𓅱",
+  "In its swath · {inc}° incidence · {km} km right of its track": "𓅓 𓍲𓈖𓅱𓆑 · {inc}° 𓂋 𓇾𓈇 · {km} km 𓅓 𓍯𓄿𓏏𓈐𓆑 𓁷𓂋 𓋀𓅓𓏭𓂢",
+  "In its swath · {inc}° incidence · {km} km left of its track": "𓅓 𓍲𓈖𓅱𓆑 · {inc}° 𓂋 𓇾𓈇 · {km} km 𓅓 𓍯𓄿𓏏𓈐𓆑 𓁷𓂋 𓋁𓃀𓏭𓂢",
+  "In reach · {inc}° incidence, {deg}° off nadir · {km} km right of its track": "𓅓 𓊪𓎛𓂻 · {inc}° 𓂋 𓇾𓈇, {deg}° 𓂋 𓐍𓂋 · {km} km 𓅓 𓍯𓄿𓏏𓈐𓆑 𓁷𓂋 𓋀𓅓𓏭𓂢",
+  "In reach · {inc}° incidence, {deg}° off nadir · {km} km left of its track": "𓅓 𓊪𓎛𓂻 · {inc}° 𓂋 𓇾𓈇, {deg}° 𓂋 𓐍𓂋 · {km} km 𓅓 𓍯𓄿𓏏𓈐𓆑 𓁷𓂋 𓋁𓃀𓏭𓂢",
+  "Edge of reach · {inc}° incidence, {deg}° off nadir · {km} km right of its track": "𓂦𓂋 𓊪𓎛𓂻 · {inc}° 𓂋 𓇾𓈇, {deg}° 𓂋 𓐍𓂋 · {km} km 𓅓 𓍯𓄿𓏏𓈐𓆑 𓁷𓂋 𓋀𓅓𓏭𓂢",
+  "Edge of reach · {inc}° incidence, {deg}° off nadir · {km} km left of its track": "𓂦𓂋 𓊪𓎛𓂻 · {inc}° 𓂋 𓇾𓈇, {deg}° 𓂋 𓐍𓂋 · {km} km 𓅓 𓍯𓄿𓏏𓈐𓆑 𓁷𓂋 𓋁𓃀𓏭𓂢"
 }

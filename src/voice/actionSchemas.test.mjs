@@ -135,7 +135,12 @@ test('the complete Realtime tool payload pins the manifest-generated layer relea
     // locationId enum gone, the fork's preset cities with it), beside the
     // fork's panels, tools and fire-perimeter category (checked leaf by leaf
     // as the fork's old payload plus exactly upstream's change).
-    'cba7650c428707feb30c6ffce0cd79a2e374e7a92022020242d67592e89dbb40',
+    // find_imagery adds beforeDate: an earlier day beside the pick (A/B).
+    // Re-derived 2026-12-11 for the nineteenth upstream merge (True up 27):
+    // upstream's find_imagery beforeDate beside the fork's panels and tools
+    // (checked leaf by leaf as the fork's old payload plus exactly upstream's
+    // change).
+    '53e7cad9ec89af3cb598025b6d1e7bb88beda4e03890844b1c2469c19925650c',
   );
 });
 
